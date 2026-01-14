@@ -1,0 +1,330 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+enum TileType {
+  TILE
+  SLAB
+}
+
+enum SurfaceType {
+  WALL
+  FLOOR
+  COUNTER
+}
+
+enum PatternType {
+  NORMAL
+  BOOKMATCH
+  HERRINGBONE
+}
+
+enum EstimateRunStatus {
+  SUCCESS
+  FAILED
+}
+
+model Company {
+  id             String   @id @default(uuid())
+  name           String
+  logo           String?
+  gst            String?
+  address        String?
+  defaultWastage Decimal  @default(0) @db.Decimal(5, 2)
+  labourRate     Decimal  @default(0) @db.Decimal(12, 2)
+  slug           String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users          User[]
+  sessions       UserSession[]
+  tiles          Tile[]
+  tileSizes      TileSize[]
+  tilePrices     TilePrice[]
+  stocks         Stock[]
+  projects       Project[]
+  rooms          Room[]
+  surfaces       Surface[]
+  projectTiles   ProjectTile[]
+  projectCosts   ProjectCost[]
+  versions       Version[]
+  estimateRuns   EstimateRun[]
+  versionPdfs    VersionPdf[]
+  auditLogs      AuditLog[]
+}
+
+model User {
+  id        String   @id @default(uuid())
+  companyId String
+  name      String   @default("")
+  email     String
+  passwordHash String
+  role      Role     @default(STAFF)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sessions  UserSession[]
+  estimateRuns EstimateRun[]
+  auditLogs    AuditLog[]
+
+  @@unique([companyId, email])
+  @@unique([companyId, id])
+  @@index([companyId])
+}
+
+model UserSession {
+  id               String   @default(uuid())
+  companyId        String
+  userId           String
+  refreshTokenHash String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user             User     @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, id])
+  @@index([companyId])
+  @@index([userId])
+}
+
+model Tile {
+  id         String   @id @default(uuid())
+  companyId  String
+  name       String
+  type       TileType
+  brand      String?
+  collection String?
+  finish     String?
+
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sizes      TileSize[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+}
+
+model TileSize {
+  id       String  @id @default(uuid())
+  companyId String
+  tileId   String
+  width    Decimal @db.Decimal(10, 2)
+  height   Decimal @db.Decimal(10, 2)
+  coverage Decimal @db.Decimal(14, 6)
+
+  company  Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tile     Tile         @relation(fields: [companyId, tileId], references: [companyId, id], onDelete: Cascade)
+  prices   TilePrice[]
+  stock    Stock?
+  projects ProjectTile[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, tileId])
+}
+
+model TilePrice {
+  id          String   @id @default(uuid())
+  companyId   String
+  tileSizeId  String
+  pricePerUnit Decimal @db.Decimal(12, 2)
+  createdAt    DateTime @default(now())
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tileSize    TileSize @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, tileSizeId])
+}
+
+model Stock {
+  companyId      String
+  tileSizeId     String
+  availableUnits Int
+
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tileSize       TileSize @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, tileSizeId])
+  @@index([companyId])
+}
+
+model Project {
+  id         String   @id @default(uuid())
+  companyId  String
+  clientName String
+  status     String
+  createdAt  DateTime @default(now())
+
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rooms      Room[]
+  cost       ProjectCost?
+  versions   Version[]
+  estimateRuns EstimateRun[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+}
+
+model Room {
+  id        String @id @default(uuid())
+  companyId String
+  projectId String
+  name      String
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  surfaces  Surface[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, projectId])
+}
+
+model EstimateRun {
+  id              String            @id @default(uuid())
+  companyId        String
+  projectId        String
+  requestedByUserId String?
+  versionCreatedAt DateTime?
+  pattern          PatternType      @default(NORMAL)
+  status           EstimateRunStatus
+  confidenceScore  Int
+  inputJson        Json
+  outputJson       Json
+  auditJson        Json
+  createdAt        DateTime          @default(now())
+
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project          Project           @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  requestedByUser  User?             @relation(fields: [companyId, requestedByUserId], references: [companyId, id], onDelete: Restrict)
+  version          Version?          @relation(fields: [companyId, projectId, versionCreatedAt], references: [companyId, projectId, createdAt], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, projectId])
+  @@index([companyId, requestedByUserId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  companyId   String
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  dataJson    Json
+  createdAt   DateTime @default(now())
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorUser   User?   @relation(fields: [companyId, actorUserId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, entityType, entityId])
+  @@index([companyId, actorUserId])
+}
+
+model Surface {
+  id     String      @id @default(uuid())
+  companyId String
+  roomId String
+  type   SurfaceType
+  area   Decimal     @db.Decimal(14, 6)
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  room   Room          @relation(fields: [companyId, roomId], references: [companyId, id], onDelete: Cascade)
+  tiles  ProjectTile[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, roomId])
+}
+
+model ProjectTile {
+  companyId       String
+  surfaceId      String
+  tileSizeId     String
+  wastagePercent Decimal @default(0) @db.Decimal(5, 2)
+
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  surface        Surface  @relation(fields: [companyId, surfaceId], references: [companyId, id], onDelete: Cascade)
+  tileSize       TileSize @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, surfaceId, tileSizeId])
+  @@index([companyId])
+  @@index([companyId, tileSizeId])
+}
+
+model ProjectCost {
+  companyId String
+  projectId String
+  tileCost  Decimal @default(0) @db.Decimal(12, 2)
+  adhesive  Decimal @default(0) @db.Decimal(12, 2)
+  grout     Decimal @default(0) @db.Decimal(12, 2)
+  labour    Decimal @default(0) @db.Decimal(12, 2)
+  total     Decimal @default(0) @db.Decimal(12, 2)
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, projectId])
+  @@index([companyId])
+}
+
+model Version {
+  companyId    String
+  projectId    String
+  snapshotJson Json
+  createdAt    DateTime @default(now())
+
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project      Project     @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  pdfs         VersionPdf[]
+  estimateRuns EstimateRun[]
+
+  @@id([companyId, projectId, createdAt])
+  @@index([companyId])
+  @@index([companyId, projectId])
+}
+
+model VersionPdf {
+  id              String   @id @default(uuid())
+  companyId        String
+  projectId        String
+  versionCreatedAt DateTime
+  s3Bucket         String
+  s3Key            String
+  s3Etag           String?
+  contentType      String   @default("application/pdf")
+  sizeBytes        Int
+  createdAt        DateTime @default(now())
+
+  company          Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  version          Version @relation(fields: [companyId, projectId, versionCreatedAt], references: [companyId, projectId, createdAt], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@unique([companyId, s3Bucket, s3Key])
+  @@index([companyId])
+  @@index([companyId, projectId, versionCreatedAt])
+}
