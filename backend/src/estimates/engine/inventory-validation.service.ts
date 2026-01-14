@@ -18,6 +18,13 @@ export class InventoryValidationService {
   }): Promise<InventoryValidationResult> {
     const issues: InventoryValidationIssue[] = [];
 
+    const company = await this.prisma.company.findUnique({
+      where: { id: params.companyId },
+      select: { currency: true },
+    });
+
+    const currency = company?.currency ?? 'INR';
+
     const uniqueTileSizeIds = Array.from(new Set(params.tileSizeIds));
     if (uniqueTileSizeIds.length === 0) {
       return {
@@ -33,11 +40,19 @@ export class InventoryValidationService {
         id: true,
         tileId: true,
         tile: { select: { type: true } },
+        unitsPerBox: true,
+        coveragePerBox: true,
+        minOrderBoxes: true,
         stock: { select: { availableUnits: true } },
         prices: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { id: true, pricePerUnit: true },
+          select: {
+            id: true,
+            pricePerUnit: true,
+            createdAt: true,
+            pricingUnit: true,
+          },
         },
       },
     });
@@ -63,6 +78,32 @@ export class InventoryValidationService {
           message: 'No price record found for tile size',
           data: { tileSizeId: ts.id },
         });
+
+        issues.push({
+          code: 'PRICE_VALIDITY_UNKNOWN',
+          message:
+            'Price validity window cannot be determined because no price record exists for this tile size',
+          data: { tileSizeId: ts.id },
+        });
+      }
+
+      const required = params.requiredUnitsByTileSizeId[ts.id] ?? 0;
+      if (required > 0) {
+        const unitsPerBox = ts.unitsPerBox ?? null;
+        const coveragePerBox = ts.coveragePerBox
+          ? toNumber(ts.coveragePerBox)
+          : null;
+        if (
+          (!unitsPerBox || unitsPerBox <= 0) &&
+          (!coveragePerBox || coveragePerBox <= 0)
+        ) {
+          issues.push({
+            code: 'PACKAGING_UNKNOWN',
+            message:
+              'Packaging metadata is missing (unitsPerBox) so procurement boxes cannot be determined reliably',
+            data: { tileSizeId: ts.id },
+          });
+        }
       }
 
       const stockUnits = ts.stock?.availableUnits ?? null;
@@ -73,7 +114,6 @@ export class InventoryValidationService {
           data: { tileSizeId: ts.id },
         });
       } else {
-        const required = params.requiredUnitsByTileSizeId[ts.id] ?? 0;
         if (stockUnits < required) {
           issues.push({
             code: 'INSUFFICIENT_STOCK',
@@ -93,6 +133,15 @@ export class InventoryValidationService {
         tileType: ts.tile.type as 'TILE' | 'SLAB',
         pricePerUnit: price ? toNumber(price.pricePerUnit) : 0,
         priceRecordId: price?.id ?? '',
+        priceCreatedAtIso: price?.createdAt
+          ? price.createdAt.toISOString()
+          : null,
+        pricingUnit: (price?.pricingUnit ??
+          'PER_UNIT') as InventorySnapshotItem['pricingUnit'],
+        currency,
+        unitsPerBox: ts.unitsPerBox ?? null,
+        coveragePerBox: ts.coveragePerBox ? toNumber(ts.coveragePerBox) : null,
+        minOrderBoxes: ts.minOrderBoxes ?? null,
         stockAvailableUnits: stockUnits,
       });
     }

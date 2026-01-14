@@ -11,6 +11,9 @@ CREATE TYPE "SurfaceType" AS ENUM ('WALL', 'FLOOR', 'COUNTER');
 CREATE TYPE "PatternType" AS ENUM ('NORMAL', 'BOOKMATCH', 'HERRINGBONE');
 
 -- CreateEnum
+CREATE TYPE "PricingUnit" AS ENUM ('PER_UNIT', 'PER_BOX');
+
+-- CreateEnum
 CREATE TYPE "EstimateRunStatus" AS ENUM ('SUCCESS', 'FAILED');
 
 -- CreateTable
@@ -20,6 +23,7 @@ CREATE TABLE "Company" (
     "logo" TEXT,
     "gst" TEXT,
     "address" TEXT,
+    "currency" TEXT NOT NULL DEFAULT 'INR',
     "defaultWastage" DECIMAL(5,2) NOT NULL DEFAULT 0,
     "labourRate" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "slug" TEXT NOT NULL,
@@ -78,6 +82,9 @@ CREATE TABLE "TileSize" (
     "width" DECIMAL(10,2) NOT NULL,
     "height" DECIMAL(10,2) NOT NULL,
     "coverage" DECIMAL(14,6) NOT NULL,
+    "unitsPerBox" INTEGER,
+    "coveragePerBox" DECIMAL(14,6),
+    "minOrderBoxes" INTEGER,
 
     CONSTRAINT "TileSize_pkey" PRIMARY KEY ("id")
 );
@@ -88,6 +95,7 @@ CREATE TABLE "TilePrice" (
     "companyId" TEXT NOT NULL,
     "tileSizeId" TEXT NOT NULL,
     "pricePerUnit" DECIMAL(12,2) NOT NULL,
+    "pricingUnit" "PricingUnit" NOT NULL DEFAULT 'PER_UNIT',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "TilePrice_pkey" PRIMARY KEY ("id")

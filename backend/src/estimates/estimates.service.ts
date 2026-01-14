@@ -18,6 +18,7 @@ import type {
   EstimateOutput,
   HumanReadableEstimate,
   PatternType,
+  PricingUnit,
 } from './engine/types';
 import { randomUUID } from 'node:crypto';
 
@@ -45,6 +46,8 @@ export class EstimatesService {
     const requestedByUserId = ctx.userId;
 
     const pattern: PatternType = dto.pattern ?? 'NORMAL';
+    const taxMode = dto.taxMode ?? 'EXCLUDED';
+    const taxScope = dto.taxScope ?? 'MATERIAL_AND_LABOUR';
 
     const auditEvents: Array<{
       at: string;
@@ -71,7 +74,9 @@ export class EstimatesService {
         select: {
           id: true,
           companyId: true,
-          company: { select: { defaultWastage: true, labourRate: true } },
+          company: {
+            select: { defaultWastage: true, labourRate: true, currency: true },
+          },
           rooms: {
             select: {
               id: true,
@@ -126,6 +131,7 @@ export class EstimatesService {
         tileName: string;
         width: DecimalLike;
         height: DecimalLike;
+        projectTileWastagePercent?: number | null;
       }> = [];
 
       for (const room of project.rooms) {
@@ -147,6 +153,7 @@ export class EstimatesService {
               tileName: pt.tileSize.tile.name,
               width: pt.tileSize.width,
               height: pt.tileSize.height,
+              projectTileWastagePercent: toNumber(pt.wastagePercent),
             });
           }
         }
@@ -180,6 +187,7 @@ export class EstimatesService {
           surfaceId: pt.surfaceId,
           tileSizeId: pt.tileSizeId,
           tileType: pt.tileType,
+          projectTileWastagePercent: pt.projectTileWastagePercent,
         })),
       });
 
@@ -187,6 +195,8 @@ export class EstimatesService {
         labourRatePerArea: Number(project.company.labourRate),
         transport: dto.transport,
         taxPercent: dto.taxPercent,
+        taxMode,
+        taxScope,
         netAreaBySurfaceId: surfaceIntelligence.netAreaBySurfaceId,
         projectTiles: projectTiles.map((pt) => ({
           surfaceId: pt.surfaceId,
@@ -218,6 +228,8 @@ export class EstimatesService {
         labourRatePerArea: Number(project.company.labourRate),
         transport: dto.transport,
         taxPercent: dto.taxPercent,
+        taxMode,
+        taxScope,
         netAreaBySurfaceId: surfaceIntelligence.netAreaBySurfaceId,
         projectTiles: projectTiles.map((pt) => ({
           surfaceId: pt.surfaceId,
@@ -229,9 +241,26 @@ export class EstimatesService {
       });
 
       const unitPriceByTileSizeId = new Map<string, number>();
+      const pricingUnitByTileSizeId = new Map<string, PricingUnit>();
+      const currencyByTileSizeId = new Map<string, string>();
+      const unitsPerBoxByTileSizeId = new Map<string, number | null>();
+      const minOrderBoxesByTileSizeId = new Map<string, number | null>();
+      const priceCreatedAtIsoByTileSizeId = new Map<string, string | null>();
       for (const item of inventory.snapshot) {
         unitPriceByTileSizeId.set(item.tileSizeId, item.pricePerUnit);
+        pricingUnitByTileSizeId.set(item.tileSizeId, item.pricingUnit);
+        currencyByTileSizeId.set(item.tileSizeId, item.currency);
+        unitsPerBoxByTileSizeId.set(item.tileSizeId, item.unitsPerBox);
+        minOrderBoxesByTileSizeId.set(item.tileSizeId, item.minOrderBoxes);
+        priceCreatedAtIsoByTileSizeId.set(
+          item.tileSizeId,
+          item.priceCreatedAtIso,
+        );
       }
+
+      const requiredBoxesByTileSizeId = cost.requiredBoxesByTileSizeId ?? {};
+      const procurementUnitsByTileSizeId =
+        cost.procurementUnitsByTileSizeId ?? {};
 
       const requiredUnitsBySurfaceTileKey: Record<string, number> = {};
       for (const pt of projectTiles) {
@@ -260,6 +289,8 @@ export class EstimatesService {
         inventoryIssues: inventory.issues,
         geometryHasOnlyArea: true,
         taxPercent: dto.taxPercent,
+        taxMode,
+        taxScope,
       });
 
       auditEvents.push({
@@ -274,6 +305,15 @@ export class EstimatesService {
         pattern,
       });
 
+      const priceLockTimestampIso = (() => {
+        const timestamps = inventory.snapshot
+          .map((s) => s.priceCreatedAtIso)
+          .filter((t): t is string => typeof t === 'string');
+        if (timestamps.length === 0) return null;
+        timestamps.sort();
+        return timestamps[timestamps.length - 1];
+      })();
+
       const roomBlocks: HumanReadableEstimate['rooms'] = project.rooms.map(
         (room) => {
           const surfaces = room.surfaces.map((surface) => {
@@ -287,9 +327,30 @@ export class EstimatesService {
               const key = `${pt.surfaceId}:${pt.tileSizeId}`;
               const wastagePercent =
                 wastage.wastagePercentByProjectTileKey[key] ?? 0;
+              const wastageSource =
+                wastage.wastageSourceByProjectTileKey[key] ?? 'PATTERN_BASED';
               const requiredUnits = requiredUnitsBySurfaceTileKey[key] ?? 0;
               const unitPrice = unitPriceByTileSizeId.get(pt.tileSizeId) ?? 0;
-              const materialCost = round2(requiredUnits * unitPrice);
+              const pricingUnit =
+                pricingUnitByTileSizeId.get(pt.tileSizeId) ?? 'PER_UNIT';
+              const currency =
+                currencyByTileSizeId.get(pt.tileSizeId) ??
+                project.company.currency ??
+                'INR';
+              const unitsPerBox =
+                unitsPerBoxByTileSizeId.get(pt.tileSizeId) ?? null;
+              const minOrderBoxes =
+                minOrderBoxesByTileSizeId.get(pt.tileSizeId) ?? null;
+
+              const requiredBoxes =
+                requiredBoxesByTileSizeId[pt.tileSizeId] ?? null;
+              const procurementUnits =
+                procurementUnitsByTileSizeId[pt.tileSizeId] ?? requiredUnits;
+
+              const materialCost =
+                pricingUnit === 'PER_BOX' && typeof requiredBoxes === 'number'
+                  ? round2(requiredBoxes * unitPrice)
+                  : round2(procurementUnits * unitPrice);
 
               return {
                 tileSizeId: pt.tileSizeId,
@@ -299,8 +360,15 @@ export class EstimatesService {
                 sizeLabel: `${width}x${height}`,
                 coverage,
                 wastagePercent,
+                wastageSource,
                 requiredUnits,
+                requiredBoxes,
+                procurementUnits,
                 unitPrice,
+                pricingUnit,
+                currency,
+                unitsPerBox,
+                minOrderBoxes,
                 materialCost,
               };
             });
@@ -369,6 +437,12 @@ export class EstimatesService {
       const engineJson = {
         projectId: project.id,
         pattern,
+        tax: {
+          percent: dto.taxPercent ?? null,
+          mode: taxMode,
+          scope: taxScope,
+        },
+        priceLockTimestampIso,
         projectSnapshot,
         surfaceIntelligence,
         wastage,
@@ -395,11 +469,34 @@ export class EstimatesService {
 
       const auditJson = {
         events: auditEvents,
+        policies: {
+          rounding: {
+            units: 'CEIL',
+            boxes: 'CEIL',
+            money: 'ROUND_2',
+          },
+          packaging: {
+            requiredBoxes: 'CEIL_BY_UNITS_PER_BOX_OR_COVERAGE_PER_BOX',
+            procurementUnits:
+              'BOXES_MULTIPLIED_BY_UNITS_PER_BOX_WHEN_AVAILABLE',
+          },
+          pricingSelection: {
+            type: 'LATEST_PRICE_RECORD_PER_TILE_SIZE',
+          },
+          tax: {
+            mode: taxMode,
+            scope: taxScope,
+          },
+        },
         modules: {
           surfaceIntelligence: {
             geometryUsed: surfaceIntelligence.geometryUsed,
           },
-          wastage: { rules: wastage.rules, overrides: wastage.overrides },
+          wastage: {
+            rules: wastage.rules,
+            overrides: wastage.overrides,
+            sourceByProjectTileKey: wastage.wastageSourceByProjectTileKey,
+          },
           inventory: {
             issues: inventory.issues,
             snapshot: inventory.snapshot,
@@ -420,8 +517,12 @@ export class EstimatesService {
         input: inputJson,
         projectSnapshot,
         lockedInventory: {
+          lockedAtIso: new Date().toISOString(),
+          priceLockTimestampIso,
           snapshot: inventory.snapshot,
           requiredUnitsByTileSizeId,
+          requiredBoxesByTileSizeId,
+          procurementUnitsByTileSizeId,
         },
         output: engineJson,
         audit: auditJson,

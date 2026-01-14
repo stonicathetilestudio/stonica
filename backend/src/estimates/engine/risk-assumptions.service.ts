@@ -9,6 +9,8 @@ export class RiskAssumptionsService {
     inventoryIssues: Array<{ code: string }>;
     geometryHasOnlyArea: boolean;
     taxPercent?: number;
+    taxMode?: string;
+    taxScope?: string;
   }): RiskAssumptionsResult {
     const riskFlags: string[] = [];
     const installationAssumptions: string[] = [];
@@ -25,6 +27,22 @@ export class RiskAssumptionsService {
 
     if (params.inventoryIssues.some((i) => i.code === 'MISSING_STOCK')) {
       riskFlags.push('STOCK_UNCERTAIN');
+    }
+
+    if (params.inventoryIssues.some((i) => i.code === 'PACKAGING_UNKNOWN')) {
+      riskFlags.push('PACKAGING_UNKNOWN');
+      materialAssumptions.push(
+        'Packaging (box) metadata is incomplete for one or more tile sizes; quantities may require dealer confirmation.',
+      );
+    }
+
+    if (
+      params.inventoryIssues.some((i) => i.code === 'PRICE_VALIDITY_UNKNOWN')
+    ) {
+      riskFlags.push('PRICE_VALIDITY_UNKNOWN');
+      materialAssumptions.push(
+        'Price validity window could not be determined for one or more items; pricing is locked to the recorded snapshot timestamp only.',
+      );
     }
 
     if (
@@ -52,8 +70,13 @@ export class RiskAssumptionsService {
     );
 
     if (typeof params.taxPercent === 'number') {
+      const mode = params.taxMode === 'INCLUDED' ? 'INCLUDED' : 'EXCLUDED';
+      const scope =
+        params.taxScope === 'MATERIAL_ONLY'
+          ? 'MATERIAL_ONLY'
+          : 'MATERIAL_AND_LABOUR';
       materialAssumptions.push(
-        'Tax is applied as a percentage on the computed subtotal as provided during estimation.',
+        `Tax mode is ${mode} and scope is ${scope}; tax percent is applied according to this interpretation.`,
       );
     } else {
       materialAssumptions.push('Tax is excluded unless explicitly provided.');

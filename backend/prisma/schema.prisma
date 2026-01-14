@@ -35,6 +35,11 @@ enum PatternType {
   HERRINGBONE
 }
 
+enum PricingUnit {
+  PER_UNIT
+  PER_BOX
+}
+
 enum EstimateRunStatus {
   SUCCESS
   FAILED
@@ -46,6 +51,7 @@ model Company {
   logo           String?
   gst            String?
   address        String?
+  currency       String   @default("INR")
   defaultWastage Decimal  @default(0) @db.Decimal(5, 2)
   labourRate     Decimal  @default(0) @db.Decimal(12, 2)
   slug           String   @unique
@@ -130,6 +136,9 @@ model TileSize {
   width    Decimal @db.Decimal(10, 2)
   height   Decimal @db.Decimal(10, 2)
   coverage Decimal @db.Decimal(14, 6)
+  unitsPerBox    Int?
+  coveragePerBox Decimal? @db.Decimal(14, 6)
+  minOrderBoxes  Int?
 
   company  Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   tile     Tile         @relation(fields: [companyId, tileId], references: [companyId, id], onDelete: Cascade)
@@ -147,6 +156,7 @@ model TilePrice {
   companyId   String
   tileSizeId  String
   pricePerUnit Decimal @db.Decimal(12, 2)
+  pricingUnit  PricingUnit @default(PER_UNIT)
   createdAt    DateTime @default(now())
 
   company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)

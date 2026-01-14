@@ -85,8 +85,28 @@ export class PdfRendererService {
     doc.moveDown(0.5);
 
     doc.fontSize(10).text(`Quotation ID: ${params.quotationId}`);
+    const meta = extractMeta(params.snapshotJson);
+    if (meta?.estimateRunId) {
+      doc.fontSize(10).text(`Estimate ID: ${meta.estimateRunId}`);
+    }
     doc.fontSize(10).text(`Project ID: ${params.projectId}`);
-    doc.fontSize(10).text(`Estimate Timestamp: ${params.versionCreatedAtIso}`);
+    doc.fontSize(10).text(`Version ID: ${params.versionCreatedAtIso}`);
+    doc.fontSize(10).text(`Version Timestamp: ${params.versionCreatedAtIso}`);
+
+    const priceLock = meta?.priceLockTimestampIso ?? null;
+    doc
+      .fontSize(10)
+      .text(`Prices locked as of: ${priceLock ?? 'N/A (snapshot-based)'}`);
+
+    if (meta?.tax) {
+      const percent =
+        typeof meta.tax.percent === 'number' ? `${meta.tax.percent}%` : 'N/A';
+      doc
+        .fontSize(10)
+        .text(
+          `Tax: ${percent} | Mode: ${meta.tax.mode ?? 'N/A'} | Scope: ${meta.tax.scope ?? 'N/A'}`,
+        );
+    }
 
     doc.moveDown();
 
@@ -98,6 +118,18 @@ export class PdfRendererService {
         .text('Missing humanReadable estimate in snapshotJson.');
       doc.end();
       return { pdfBytes: await done, contentType: 'application/pdf' };
+    }
+
+    if (meta?.hasPackagingUnknown) {
+      doc.moveDown(0.5);
+      doc
+        .fontSize(10)
+        .fillColor('#b45309')
+        .text(
+          'Packaging Note: Some items are missing box/packaging metadata. Procurement quantities may need dealer confirmation.',
+        );
+      doc.fillColor('#000');
+      doc.moveDown(0.25);
     }
 
     for (const room of human.rooms ?? []) {
@@ -115,6 +147,10 @@ export class PdfRendererService {
           });
 
         for (const tile of surface.tiles ?? []) {
+          const procurementLabel =
+            typeof tile.requiredBoxes === 'number'
+              ? ` | Boxes: ${tile.requiredBoxes}`
+              : '';
           doc
             .fontSize(9)
             .fillColor('#444')
@@ -122,6 +158,12 @@ export class PdfRendererService {
               `${tile.tileName} (${tile.tileType}) ${tile.sizeLabel} | Units: ${tile.requiredUnits} | Unit Price: ${tile.unitPrice} | Cost: ${tile.materialCost}`,
               { indent: 24 },
             );
+          if (procurementLabel) {
+            doc
+              .fontSize(9)
+              .fillColor('#444')
+              .text(`Procurement${procurementLabel}`, { indent: 36 });
+          }
         }
       }
 
@@ -210,4 +252,83 @@ function extractHumanReadable(
   const human = output.humanReadable;
   if (!isPlainObject(human)) return null;
   return human as unknown as HumanReadableEstimate;
+}
+
+type QuotationMeta = {
+  estimateRunId?: string;
+  priceLockTimestampIso?: string | null;
+  tax?: {
+    percent?: number | null;
+    mode?: string | null;
+    scope?: string | null;
+  };
+  hasPackagingUnknown?: boolean;
+};
+
+function extractMeta(snapshotJson: unknown): QuotationMeta | null {
+  if (!isPlainObject(snapshotJson)) return null;
+
+  const engine = snapshotJson.engine;
+  const output = snapshotJson.output;
+  const inventory = snapshotJson.lockedInventory;
+
+  const estimateRunId = (() => {
+    if (isPlainObject(engine) && typeof engine.estimateRunId === 'string') {
+      return engine.estimateRunId;
+    }
+    return undefined;
+  })();
+
+  const priceLockTimestampIso = (() => {
+    if (!isPlainObject(output)) return null;
+    return typeof output.priceLockTimestampIso === 'string'
+      ? output.priceLockTimestampIso
+      : null;
+  })();
+
+  const tax = (() => {
+    if (!isPlainObject(output)) return null;
+    const t = output.tax;
+    if (!isPlainObject(t)) return null;
+    return {
+      percent: typeof t.percent === 'number' ? t.percent : null,
+      mode: typeof t.mode === 'string' ? t.mode : null,
+      scope: typeof t.scope === 'string' ? t.scope : null,
+    };
+  })();
+
+  const hasPackagingUnknown = (() => {
+    // Prefer risk flags if present.
+    if (isPlainObject(output)) {
+      const risk = output.risk;
+      if (isPlainObject(risk) && Array.isArray(risk.riskFlags)) {
+        if (risk.riskFlags.some((r) => r === 'PACKAGING_UNKNOWN')) return true;
+      }
+    }
+    // Fallback: scan inventory snapshot for missing packaging.
+    if (!isPlainObject(inventory)) return false;
+    const snap = inventory.snapshot;
+    if (!Array.isArray(snap)) return false;
+    for (const row of snap) {
+      if (!isPlainObject(row)) continue;
+      const unitsPerBox =
+        typeof row.unitsPerBox === 'number' ? row.unitsPerBox : null;
+      const coveragePerBox =
+        typeof row.coveragePerBox === 'number' ? row.coveragePerBox : null;
+      if (
+        (!unitsPerBox || unitsPerBox <= 0) &&
+        (!coveragePerBox || coveragePerBox <= 0)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  })();
+
+  return {
+    estimateRunId,
+    priceLockTimestampIso,
+    tax: tax ?? undefined,
+    hasPackagingUnknown,
+  };
 }

@@ -1,5 +1,12 @@
 import { IsIn, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
-import { PATTERN_TYPES, type PatternType } from '../engine/types';
+import {
+  PATTERN_TYPES,
+  TAX_MODES,
+  TAX_SCOPES,
+  type PatternType,
+  type TaxMode,
+  type TaxScope,
+} from '../engine/types';
 
 export class RunEstimateDto {
   @IsUUID()
@@ -25,4 +32,12 @@ export class RunEstimateDto {
   @Min(0)
   @Max(100)
   taxPercent?: number;
+
+  @IsOptional()
+  @IsIn(TAX_MODES)
+  taxMode?: TaxMode;
+
+  @IsOptional()
+  @IsIn(TAX_SCOPES)
+  taxScope?: TaxScope;
 }

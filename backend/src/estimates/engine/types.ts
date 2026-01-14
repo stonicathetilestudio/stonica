@@ -1,6 +1,15 @@
 export const PATTERN_TYPES = ['NORMAL', 'BOOKMATCH', 'HERRINGBONE'] as const;
 export type PatternType = (typeof PATTERN_TYPES)[number];
 
+export const TAX_MODES = ['INCLUDED', 'EXCLUDED'] as const;
+export type TaxMode = (typeof TAX_MODES)[number];
+
+export const TAX_SCOPES = ['MATERIAL_ONLY', 'MATERIAL_AND_LABOUR'] as const;
+export type TaxScope = (typeof TAX_SCOPES)[number];
+
+export const PRICING_UNITS = ['PER_UNIT', 'PER_BOX'] as const;
+export type PricingUnit = (typeof PRICING_UNITS)[number];
+
 export const TILE_TYPES = ['TILE', 'SLAB'] as const;
 export type TileType = (typeof TILE_TYPES)[number];
 
@@ -10,6 +19,8 @@ export type EstimateInput = {
   dealerWastagePercent?: number;
   transport?: number;
   taxPercent?: number;
+  taxMode?: TaxMode;
+  taxScope?: TaxScope;
 };
 
 export type DecimalLike = { toNumber: () => number } | string | number;
@@ -43,6 +54,10 @@ export type WastageRuleAudit = {
 
 export type PatternWastageResult = {
   wastagePercentByProjectTileKey: Record<string, number>;
+  wastageSourceByProjectTileKey: Record<
+    string,
+    'PROJECT_TILE_OVERRIDE' | 'DEALER_OVERRIDE' | 'PATTERN_BASED'
+  >;
   rules: WastageRuleAudit[];
   overrides: {
     dealerOverrideApplied: boolean;
@@ -62,6 +77,12 @@ export type InventorySnapshotItem = {
   tileType: TileType;
   pricePerUnit: number;
   priceRecordId: string;
+  priceCreatedAtIso: string | null;
+  pricingUnit: PricingUnit;
+  currency: string;
+  unitsPerBox: number | null;
+  coveragePerBox: number | null;
+  minOrderBoxes: number | null;
   stockAvailableUnits: number | null;
 };
 
@@ -80,6 +101,8 @@ export type CostBreakdown = {
   transport: number;
   tax: number;
   total: number;
+  requiredBoxesByTileSizeId?: Record<string, number | null>;
+  procurementUnitsByTileSizeId?: Record<string, number>;
   unitsByTileSizeId: Record<string, number>;
 };
 
@@ -112,8 +135,18 @@ export type HumanReadableEstimate = {
         sizeLabel: string;
         coverage: number;
         wastagePercent: number;
+        wastageSource:
+          | 'PROJECT_TILE_OVERRIDE'
+          | 'DEALER_OVERRIDE'
+          | 'PATTERN_BASED';
         requiredUnits: number;
+        requiredBoxes?: number | null;
+        procurementUnits: number;
         unitPrice: number;
+        pricingUnit: PricingUnit;
+        currency: string;
+        unitsPerBox?: number | null;
+        minOrderBoxes?: number | null;
         materialCost: number;
       }>;
     }>;

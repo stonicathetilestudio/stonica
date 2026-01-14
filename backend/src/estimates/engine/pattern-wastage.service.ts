@@ -11,6 +11,7 @@ export class PatternWastageService {
       surfaceId: string;
       tileSizeId: string;
       tileType: 'TILE' | 'SLAB';
+      projectTileWastagePercent?: number | null;
     }>;
   }): PatternWastageResult {
     const rules: WastageRuleAudit[] = [];
@@ -42,6 +43,8 @@ export class PatternWastageService {
     });
 
     const wastagePercentByProjectTileKey: Record<string, number> = {};
+    const wastageSourceByProjectTileKey: PatternWastageResult['wastageSourceByProjectTileKey'] =
+      {};
 
     for (const pt of params.projectTiles) {
       const slabFactor = pt.tileType === 'SLAB' ? 8 : 0;
@@ -55,12 +58,34 @@ export class PatternWastageService {
 
       const key = projectTileKey(pt.surfaceId, pt.tileSizeId);
       wastagePercentByProjectTileKey[key] = computed;
+      wastageSourceByProjectTileKey[key] = 'PATTERN_BASED';
+
+      if (typeof pt.projectTileWastagePercent === 'number') {
+        const override = clampPercent(pt.projectTileWastagePercent);
+        if (override > 0) {
+          wastagePercentByProjectTileKey[key] = override;
+          wastageSourceByProjectTileKey[key] = 'PROJECT_TILE_OVERRIDE';
+          rules.push({
+            ruleId: 'PROJECT_TILE_OVERRIDE',
+            input: {
+              surfaceId: pt.surfaceId,
+              tileSizeId: pt.tileSizeId,
+              projectTileWastagePercent: pt.projectTileWastagePercent,
+            },
+            output: { applied: override },
+          });
+        }
+      }
     }
 
     if (typeof params.dealerWastagePercent === 'number') {
       const overridden = clampPercent(params.dealerWastagePercent);
       for (const key of Object.keys(wastagePercentByProjectTileKey)) {
+        if (wastageSourceByProjectTileKey[key] === 'PROJECT_TILE_OVERRIDE') {
+          continue;
+        }
         wastagePercentByProjectTileKey[key] = overridden;
+        wastageSourceByProjectTileKey[key] = 'DEALER_OVERRIDE';
       }
 
       rules.push({
@@ -71,6 +96,7 @@ export class PatternWastageService {
 
       return {
         wastagePercentByProjectTileKey,
+        wastageSourceByProjectTileKey,
         rules,
         overrides: {
           dealerOverrideApplied: true,
@@ -81,6 +107,7 @@ export class PatternWastageService {
 
     return {
       wastagePercentByProjectTileKey,
+      wastageSourceByProjectTileKey,
       rules,
       overrides: { dealerOverrideApplied: false },
     };

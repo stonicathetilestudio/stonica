@@ -40,6 +40,26 @@ export class ConfidenceService {
     }
 
     if (
+      params.inventoryIssues.some((i) => i.code === 'PRICE_VALIDITY_UNKNOWN')
+    ) {
+      score -= 10;
+      rules.push({
+        ruleId: 'PRICE_VALIDITY_UNKNOWN',
+        delta: -10,
+        reason: 'Price validity window cannot be determined',
+      });
+    }
+
+    if (params.inventoryIssues.some((i) => i.code === 'PACKAGING_UNKNOWN')) {
+      score -= 10;
+      rules.push({
+        ruleId: 'PACKAGING_UNKNOWN',
+        delta: -10,
+        reason: 'Packaging (box) metadata missing for one or more items',
+      });
+    }
+
+    if (
       params.inventoryIssues.some((i) => i.code === 'BATCH_SHADE_NOT_TRACKED')
     ) {
       score -= 10;
