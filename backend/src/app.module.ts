@@ -17,6 +17,7 @@ import { ReservationsModule } from './reservations/reservations.module';
 import { UsersModule } from './users/users.module';
 import { SuperAdminModule } from './superadmin/superadmin.module';
 import { BillingModule } from './billing/billing.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { BillingModule } from './billing/billing.module';
     UsersModule,
     BillingModule,
     SuperAdminModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],
