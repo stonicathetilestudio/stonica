@@ -270,6 +270,7 @@ export class SuperAdminService {
         maxProjects: 0,
         maxAI: 0,
         maxStorage: BigInt(0),
+        maxPdfs: 0,
         visualizerEnabled: false,
       },
       update: {},

@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CompanyScopeGuard } from '../auth/company-scope.guard';
 import { Permissions } from '../auth/permissions.decorator';
 import { Permission } from '../auth/permissions';
+import { SaasLimits } from '../billing/saas-limits.decorator';
 import { RunEstimateDto } from './dto/run-estimate.dto';
 import { EstimatesService } from './estimates.service';
 
@@ -25,6 +26,7 @@ export class EstimatesController {
   @UseGuards(JwtAuthGuard, CompanyScopeGuard)
   @Post('run')
   @Permissions(Permission.ESTIMATES_RUN)
+  @SaasLimits({ type: 'MAX_AI', credits: 1 })
   run(@Body() dto: RunEstimateDto) {
     return this.estimates.run(dto);
   }

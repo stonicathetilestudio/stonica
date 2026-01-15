@@ -1,6 +1,9 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CompanyScopeGuard } from '../auth/company-scope.guard';
+import { Permissions } from '../auth/permissions.decorator';
+import { Permission } from '../auth/permissions';
+import { SaasLimits } from '../billing/saas-limits.decorator';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { CreateSurfaceDto } from './dto/create-surface.dto';
@@ -39,21 +42,26 @@ export class ProjectsController {
   }
 
   @Post()
+  @Permissions(Permission.ESTIMATES_RUN)
+  @SaasLimits({ type: 'MAX_PROJECTS' })
   createProject(@Body() dto: CreateProjectDto) {
     return this.projects.createProject(dto);
   }
 
   @Post(':projectId/rooms')
+  @Permissions(Permission.ESTIMATES_RUN)
   addRoom(@Param('projectId') projectId: string, @Body() dto: CreateRoomDto) {
     return this.projects.addRoom(projectId, dto);
   }
 
   @Post('rooms/:roomId/surfaces')
+  @Permissions(Permission.ESTIMATES_RUN)
   addSurface(@Param('roomId') roomId: string, @Body() dto: CreateSurfaceDto) {
     return this.projects.addSurface(roomId, dto);
   }
 
   @Post('surfaces/:surfaceId/tiles')
+  @Permissions(Permission.ESTIMATES_RUN)
   selectTile(
     @Param('surfaceId') surfaceId: string,
     @Body() dto: SelectTileDto,
@@ -67,6 +75,7 @@ export class ProjectsController {
   }
 
   @Post('surfaces/:surfaceId/openings')
+  @Permissions(Permission.ESTIMATES_RUN)
   addOpening(
     @Param('surfaceId') surfaceId: string,
     @Body() dto: CreateSurfaceOpeningDto,

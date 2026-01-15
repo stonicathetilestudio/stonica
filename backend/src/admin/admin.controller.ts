@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CompanyScopeGuard } from '../auth/company-scope.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -40,5 +40,25 @@ export class AdminController {
   @Get('stock')
   listStock() {
     return this.admin.listStock();
+  }
+
+  @Get('reports/sales')
+  salesReport(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.admin.getSalesReport({ from, to });
+  }
+
+  @Get('reports/tile-usage')
+  tileUsageReport(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.admin.getTileUsageReport({ from, to });
+  }
+
+  @Get('reports/stock')
+  stockReport(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.admin.getStockReport({ from, to });
+  }
+
+  @Get('reports/conversion')
+  conversionReport(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.admin.getConversionReport({ from, to });
   }
 }

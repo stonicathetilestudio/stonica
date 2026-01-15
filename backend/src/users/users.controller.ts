@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CompanyScopeGuard } from '../auth/company-scope.guard';
 import { Permissions } from '../auth/permissions.decorator';
 import { Permission } from '../auth/permissions';
+import { SaasLimits } from '../billing/saas-limits.decorator';
 import { CreateStaffUserDto } from './dto/create-staff-user.dto';
 import { SetUserPermissionsDto } from './dto/set-user-permissions.dto';
 import { UsersService } from './users.service';
@@ -20,6 +21,7 @@ export class UsersController {
 
   @Permissions(Permission.USERS_MANAGE)
   @Post()
+  @SaasLimits({ type: 'MAX_USERS' })
   createStaff(@Body() dto: CreateStaffUserDto) {
     return this.users.createStaff(dto);
   }

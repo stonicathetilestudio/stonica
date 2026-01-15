@@ -6,11 +6,15 @@
  
  - **Multi-tenant API** (tenant = `Company`) with strict company scoping.
  - **Auth** (JWT access + refresh, session rotation/revocation).
+ - **User management** (create staff, disable users, manage permissions).
  - **Tiles & inventory** management (tiles, sizes, pricing, stock, batches).
  - **Projects** (rooms, surfaces, openings, selected tiles).
  - **Estimation engine** (creates `EstimateRun` and immutable `Version` snapshots).
  - **Inventory reservations** with conflict/shortage detection.
  - **Quotation PDFs** generated from a version snapshot and uploaded to S3.
+ - **SaaS plans & usage limits** (users/projects/AI/PDF/storage).
+ - **Owner admin reports** (dashboard + reporting endpoints).
+ - **Super Admin (Stonica HQ)** endpoints (company lifecycle + plan assignment).
  
  ---
  
@@ -22,6 +26,10 @@
  
  - **Auth**: `src/auth/*`
  - **Security** (global guards): `src/security/security.module.ts`
+ - **Billing** (SaaS plans + usage counters): `src/billing/*`
+ - **Users**: `src/users/*`
+ - **Admin** (owner dashboards/reports): `src/admin/*`
+ - **Super Admin** (HQ operations): `src/superadmin/*`
  - **Request Context** (AsyncLocalStorage): `src/request-context/*`
  - **Prisma** (global db access + tenancy enforcement): `src/prisma/*`
  - **Tiles**: `src/tiles/*`
@@ -39,6 +47,7 @@
    - `companyId`, `userId`, `role`, `sessionId`
  - **Company scoping** is enforced by `CompanyScopeGuard`.
  - **Permissions** are enforced by a global `PermissionsGuard` registered in `SecurityModule`.
+ - **SaaS limits** are enforced by a global `SaasLimitsGuard` registered in `SecurityModule`.
  - **PrismaService** enforces tenant scoping and blocks unsafe writes.
  
  ## Multi-tenancy model
@@ -139,6 +148,11 @@
    - `POST /auth/login`
    - `POST /auth/refresh`
    - `POST /auth/logout`
+ - **Users**
+   - `GET /users` (requires `USERS_MANAGE`)
+   - `POST /users` (requires `USERS_MANAGE`, enforces plan `MAX_USERS`)
+   - `POST /users/:userId/disable` (requires `USERS_MANAGE`)
+   - `POST /users/:userId/permissions` (requires `PERMISSIONS_MANAGE`)
  - **Tiles**
    - `GET /tiles`
    - `GET /tiles/:tileId`
@@ -170,6 +184,24 @@
    - `POST /reservations/:reservationId/release`
  - **Quotations**
    - `POST /quotations/version`
+ - **Admin** (owner-only)
+   - `GET /admin/dashboard`
+   - `GET /admin/users`
+   - `GET /admin/projects`
+   - `GET /admin/estimates`
+   - `GET /admin/tiles`
+   - `GET /admin/stock`
+   - `GET /admin/reports/sales?from=&to=`
+   - `GET /admin/reports/tile-usage?from=&to=`
+   - `GET /admin/reports/stock?from=&to=`
+   - `GET /admin/reports/conversion?from=&to=`
+ - **Super Admin (HQ)**
+   - Requires header: `x-superadmin-key: <SUPERADMIN_API_KEY>`
+   - `POST /superadmin/companies`
+   - `GET /superadmin/companies`
+   - `PATCH /superadmin/companies/:id/status`
+   - `POST /superadmin/companies/:id/plan`
+   - `GET /superadmin/usage?periodStart=<ISO>`
  
  ---
  
@@ -257,6 +289,10 @@
  - `JWT_REFRESH_SECRET`
  - `JWT_ACCESS_TTL_SECONDS`
  - `JWT_REFRESH_TTL_SECONDS`
+
+ Required only if you use Super Admin routes:
+
+ - `SUPERADMIN_API_KEY` (sent as `x-superadmin-key` header)
  
  Optional (needed only for quotation PDF upload to S3):
  

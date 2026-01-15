@@ -20,6 +20,33 @@ export class PermissionsGuard implements CanActivate {
     private readonly requestContext: RequestContextService,
   ) {}
 
+  private isRoleAllowedForPermission(
+    role: string,
+    permission: Permission,
+  ): boolean {
+    if (role === Role.OWNER) {
+      return true;
+    }
+
+    if (role === Role.VIEWER) {
+      return false;
+    }
+
+    switch (permission) {
+      case 'TILES_WRITE':
+      case 'STOCK_WRITE':
+        return role === Role.MANAGER;
+      case 'ESTIMATES_RUN':
+      case 'PDF_GENERATE':
+        return role === Role.MANAGER || role === Role.SALES;
+      case 'USERS_MANAGE':
+      case 'PERMISSIONS_MANAGE':
+        return false;
+      default:
+        return false;
+    }
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const required = this.reflector.getAllAndOverride<Permission[]>(
       PERMISSIONS_KEY,
@@ -41,6 +68,12 @@ export class PermissionsGuard implements CanActivate {
 
     if (user.role === Role.OWNER) {
       return true;
+    }
+
+    for (const perm of required) {
+      if (!this.isRoleAllowedForPermission(user.role, perm)) {
+        throw new ForbiddenException('Insufficient role');
+      }
     }
 
     const ctx = this.requestContext.get();

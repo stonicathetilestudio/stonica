@@ -15,6 +15,7 @@ import { LocalCostEngineService } from './engine/local-cost-engine.service';
 import { RiskAssumptionsService } from './engine/risk-assumptions.service';
 import { ConfidenceService } from './engine/confidence.service';
 import { DecimalLike, toNumber } from './engine/types';
+import { BillingService } from '../billing/billing.service';
 import type {
   EstimateOutput,
   HumanReadableEstimate,
@@ -29,6 +30,7 @@ export class EstimatesService {
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
     private readonly persistence: EnginePersistenceService,
+    private readonly billing: BillingService,
     private readonly surfaceIntelligence: SurfaceIntelligenceService,
     private readonly wastageEngine: PatternWastageService,
     private readonly inventory: InventoryValidationService,
@@ -42,6 +44,9 @@ export class EstimatesService {
     if (!ctx?.companyId) {
       throw new InternalServerErrorException('Missing company context');
     }
+
+    await this.billing.assertCanRunAi({ credits: 1 });
+    await this.billing.incrementAiRenders({ credits: 1 });
 
     const companyId = ctx.companyId;
     const requestedByUserId = ctx.userId;

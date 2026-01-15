@@ -22,4 +22,24 @@ describe('AppController (e2e)', () => {
       .expect(200)
       .expect('Hello World!');
   });
+
+  it('/admin/reports/sales (GET) requires auth', () => {
+    return request(app.getHttpServer()).get('/admin/reports/sales').expect(401);
+  });
+
+  it('/admin/reports/tile-usage (GET) requires auth', () => {
+    return request(app.getHttpServer())
+      .get('/admin/reports/tile-usage')
+      .expect(401);
+  });
+
+  it('/admin/reports/stock (GET) requires auth', () => {
+    return request(app.getHttpServer()).get('/admin/reports/stock').expect(401);
+  });
+
+  it('/admin/reports/conversion (GET) requires auth', () => {
+    return request(app.getHttpServer())
+      .get('/admin/reports/conversion')
+      .expect(401);
+  });
 });

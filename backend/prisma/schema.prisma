@@ -15,6 +15,9 @@ datasource db {
 
 enum Role {
   OWNER
+  MANAGER
+  SALES
+  VIEWER
   STAFF
 }
 
@@ -133,6 +136,7 @@ model Plan {
   maxProjects      Int      @default(0)
   maxAI            Int      @default(0)
   maxStorage       BigInt   @default(0)
+  maxPdfs          Int      @default(0)
   visualizerEnabled Boolean @default(false)
   createdAt        DateTime @default(now())
 
