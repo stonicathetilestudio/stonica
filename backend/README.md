@@ -1,98 +1,291 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
-
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
-
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
-```
-
-## Compile and run the project
-
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+ # Stonica Backend
+ 
+ This folder contains the **NestJS + Prisma** backend for Stonica.
+ 
+ ## What this backend does
+ 
+ - **Multi-tenant API** (tenant = `Company`) with strict company scoping.
+ - **Auth** (JWT access + refresh, session rotation/revocation).
+ - **Tiles & inventory** management (tiles, sizes, pricing, stock, batches).
+ - **Projects** (rooms, surfaces, openings, selected tiles).
+ - **Estimation engine** (creates `EstimateRun` and immutable `Version` snapshots).
+ - **Inventory reservations** with conflict/shortage detection.
+ - **Quotation PDFs** generated from a version snapshot and uploaded to S3.
+ 
+ ---
+ 
+ # Architecture / System design
+ 
+ ## High-level module map
+ 
+ The root `AppModule` wires these modules:
+ 
+ - **Auth**: `src/auth/*`
+ - **Security** (global guards): `src/security/security.module.ts`
+ - **Request Context** (AsyncLocalStorage): `src/request-context/*`
+ - **Prisma** (global db access + tenancy enforcement): `src/prisma/*`
+ - **Tiles**: `src/tiles/*`
+ - **Projects**: `src/projects/*`
+ - **Estimates**: `src/estimates/*` (+ engine helpers under `src/estimates/engine/*`)
+ - **Engine persistence** (controlled DB writes): `src/engine/*`
+ - **Reservations**: `src/reservations/*`
+ - **Quotations** (PDF + S3): `src/quotations/*`
+ - **Health**: `src/health/*`
+ 
+ ## Request lifecycle (important)
+ 
+ - **`RequestContextMiddleware`** initializes a per-request context via `AsyncLocalStorage`.
+ - **JWT auth** (`JwtStrategy`) validates access tokens and populates the request context with:
+   - `companyId`, `userId`, `role`, `sessionId`
+ - **Company scoping** is enforced by `CompanyScopeGuard`.
+ - **Permissions** are enforced by a global `PermissionsGuard` registered in `SecurityModule`.
+ - **PrismaService** enforces tenant scoping and blocks unsafe writes.
+ 
+ ## Multi-tenancy model
+ 
+ - Tenant is **`Company`**.
+ - Most tables include a `companyId` column and are accessed through compound unique keys.
+ - `PrismaService` prevents:
+   - **Cross-company reads/writes**
+   - **Cross-company `companyId` injection** (writes are forced to the current context `companyId`)
+ 
+ ## Database “write protection” (immutable + engine-only writes)
+ 
+ Some models are treated as **immutable** and/or **engine-write-only**:
+ 
+ - `Version`
+ - `EstimateRun`
+ - `VersionPdf`
+ - `AuditLog`
+ 
+ Normal request handlers should not directly write these records.
+ Instead they are written via `EnginePersistenceService`, which temporarily sets:
+ 
+ - `requestContext.allowEngineWrites = true`
+ 
+ This pattern makes it harder to accidentally mutate historical snapshots/audit trails.
+ 
+ ## Estimation engine flow
+ 
+ Endpoint:
+ 
+ - `POST /estimates/run`
+ 
+ Flow (simplified):
+ 
+ - Load project graph (rooms → surfaces → openings → selected tiles)
+ - Compute surface intelligence (net areas)
+ - Compute wastage (pattern + overrides)
+ - Validate inventory availability
+ - Compute local costs
+ - Apply risk assumptions
+ - Compute confidence score
+ - Persist outcome using `EnginePersistenceService`:
+   - Success: create `Version` snapshot + `EstimateRun` + `AuditLog`
+   - Failure: create failed `EstimateRun` + `AuditLog`
+ 
+ Key files:
+ 
+ - `src/estimates/estimates.controller.ts`
+ - `src/estimates/estimates.service.ts`
+ - `src/engine/engine-persistence.service.ts`
+ 
+ ## Quotation PDF flow
+ 
+ Endpoint:
+ 
+ - `POST /quotations/version`
+ 
+ Flow:
+ 
+ - Load `Version` snapshot + company branding
+ - Render PDF (PdfKit) using `PdfRendererService`
+ - Upload to S3 using `S3StorageService`
+ - Persist `VersionPdf` + `AuditLog` using `EnginePersistenceService`
+ 
+ Key files:
+ 
+ - `src/quotations/quotations.service.ts`
+ - `src/quotations/services/pdf-renderer.service.ts`
+ - `src/quotations/services/s3-storage.service.ts`
+ 
+ ## Reservations (inventory locking)
+ 
+ Endpoint:
+ 
+ - `POST /reservations`
+ 
+ Behavior:
+ 
+ - Supports reserving by **tile size** and optionally by **tile batch**.
+ - Computes effective availability as:
+   - `effective = stock - activeReserved`
+ - Returns **409 Conflict** with shortage details when stock is insufficient.
+ 
+ Key files:
+ 
+ - `src/reservations/reservations.service.ts`
+ 
+ ---
+ 
+ # API overview
+ 
+ Base URL (local): `http://localhost:3000`
+ 
+ - **Health**
+   - `GET /health`
+ - **Auth**
+   - `POST /auth/register-company`
+   - `POST /auth/login`
+   - `POST /auth/refresh`
+   - `POST /auth/logout`
+ - **Tiles**
+   - `GET /tiles`
+   - `GET /tiles/:tileId`
+   - `GET /tiles/:tileId/sizes`
+   - `GET /tiles/sizes/:tileSizeId/batches`
+   - `POST /tiles`
+   - `POST /tiles/:tileId/sizes`
+   - `POST /tiles/sizes/:tileSizeId/price`
+   - `POST /tiles/sizes/:tileSizeId/stock`
+   - `POST /tiles/sizes/:tileSizeId/batches`
+   - `POST /tiles/batches/:tileBatchId/stock`
+ - **Projects**
+   - `GET /projects`
+   - `GET /projects/:projectId`
+   - `GET /projects/:projectId/versions`
+   - `GET /projects/:projectId/versions/:versionCreatedAt`
+   - `POST /projects`
+   - `POST /projects/:projectId/rooms`
+   - `POST /projects/rooms/:roomId/surfaces`
+   - `GET /projects/surfaces/:surfaceId/openings`
+   - `POST /projects/surfaces/:surfaceId/openings`
+   - `POST /projects/surfaces/:surfaceId/tiles`
+ - **Estimates**
+   - `GET /estimates/project/:projectId`
+   - `GET /estimates/:estimateRunId`
+   - `POST /estimates/run`
+ - **Reservations**
+   - `POST /reservations`
+   - `POST /reservations/:reservationId/release`
+ - **Quotations**
+   - `POST /quotations/version`
+ 
+ ---
+ 
+ # Data model (Prisma)
+ 
+ Prisma schema:
+ 
+ - `prisma/schema.prisma`
+ 
+ Key entities:
+ 
+ - **Tenant / identity**: `Company`, `User`, `UserSession`, `UserPermission`
+ - **Catalog & inventory**: `Tile`, `TileSize`, `TilePrice`, `Stock`, `TileBatch`, `TileBatchStock`
+ - **Projects**: `Project`, `Room`, `Surface`, `SurfaceOpening`, `ProjectTile`, `ProjectCost`
+ - **Engine outputs**: `Version`, `EstimateRun`, `VersionPdf`, `AuditLog`
+ 
+ ---
+ 
+ # How to run
+ 
+ ## Option A: Run with Docker (recommended)
+ 
+ From the repository root:
+ 
+ ```bash
+ docker compose up --build
+ ```
+ 
+ This starts:
+ 
+ - Postgres on `localhost:5433`
+ - Backend on `localhost:3000`
+ 
+ The container uses `DATABASE_URL=postgresql://stonica:stonica_password@postgres:5432/stonica?schema=public`.
+ 
+ ## Option B: Run locally (Node + local Postgres)
+ 
+ Prerequisites:
+ 
+ - Node.js (project uses modern NestJS / TS)
+ - Postgres 16+ (or use the provided Docker Postgres)
+ 
+ 1) Start Postgres (easy way: run only the db container):
+ 
+ ```bash
+ docker compose up postgres
+ ```
+ 
+ 2) Create a local env file:
+ 
+ ```bash
+ cp .env.example .env
+ ```
+ 
+ 3) Install deps:
+ 
+ ```bash
+ npm install
+ ```
+ 
+ 4) Generate Prisma client + run migrations:
+ 
+ ```bash
+ npm run prisma:generate
+ npm run prisma:migrate:dev
+ ```
+ 
+ 5) Start the API:
+ 
+ ```bash
+ npm run start:dev
+ ```
+ 
+ ---
+ 
+ # Environment variables
+ 
+ See `.env.example` for the full list.
+ 
+ Required:
+ 
+ - `PORT`
+ - `DATABASE_URL`
+ - `JWT_ACCESS_SECRET`
+ - `JWT_REFRESH_SECRET`
+ - `JWT_ACCESS_TTL_SECONDS`
+ - `JWT_REFRESH_TTL_SECONDS`
+ 
+ Optional (needed only for quotation PDF upload to S3):
+ 
+ - `AWS_REGION`
+ - `AWS_ACCESS_KEY_ID`
+ - `AWS_SECRET_ACCESS_KEY`
+ - `S3_BUCKET`
+ - `S3_ENDPOINT` (useful for localstack/minio)
+ 
+ ---
+ 
+ # Useful scripts
+ 
+ From `backend/`:
+ 
+ - `npm run start:dev` (watch mode)
+ - `npm run build` / `npm run start:prod`
+ - `npm run prisma:generate`
+ - `npm run prisma:migrate:dev`
+ - `npm run prisma:migrate:deploy`
+ - `npm run test`, `npm run test:e2e`, `npm run test:cov`
+ 
+ ---
+ 
+ # Troubleshooting
+ 
+ - **JWT secrets too short**
+   - Use long random strings (32+ chars). Short secrets can cause weak security and sometimes config validation failures.
+ - **Prisma can’t connect**
+   - Confirm Postgres is reachable and `DATABASE_URL` matches your port (`5433` locally via docker compose).
+ - **403 / company scope mismatch**
+   - Ensure you’re sending `Authorization: Bearer <accessToken>` from the correct company/login.

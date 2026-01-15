@@ -36,6 +36,8 @@ export type SurfaceGeometryUsed = {
   roomId: string;
   type: string;
   area: number;
+  grossArea: number;
+  openingsArea: number;
 };
 
 export type SurfaceIntelligenceResult = {
@@ -56,7 +58,7 @@ export type PatternWastageResult = {
   wastagePercentByProjectTileKey: Record<string, number>;
   wastageSourceByProjectTileKey: Record<
     string,
-    'PROJECT_TILE_OVERRIDE' | 'DEALER_OVERRIDE' | 'PATTERN_BASED'
+    'PROJECT_TILE_OVERRIDE' | 'DEALER_OVERRIDE' | 'PATTERN_BASED' | 'SURFACE_PATTERN_OVERRIDE'
   >;
   rules: WastageRuleAudit[];
   overrides: {
@@ -75,6 +77,9 @@ export type InventorySnapshotItem = {
   tileSizeId: string;
   tileId: string;
   tileType: TileType;
+  tileBatchId?: string | null;
+  batchCode?: string | null;
+  shadeCode?: string | null;
   pricePerUnit: number;
   priceRecordId: string;
   priceCreatedAtIso: string | null;
@@ -132,6 +137,9 @@ export type HumanReadableEstimate = {
         tileId: string;
         tileName: string;
         tileType: TileType;
+        tileBatchId?: string | null;
+        batchCode?: string | null;
+        shadeCode?: string | null;
         sizeLabel: string;
         coverage: number;
         wastagePercent: number;

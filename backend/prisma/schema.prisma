@@ -18,6 +18,15 @@ enum Role {
   STAFF
 }
 
+enum Permission {
+  TILES_WRITE
+  STOCK_WRITE
+  ESTIMATES_RUN
+  PDF_GENERATE
+  USERS_MANAGE
+  PERMISSIONS_MANAGE
+}
+
 enum TileType {
   TILE
   SLAB
@@ -27,6 +36,13 @@ enum SurfaceType {
   WALL
   FLOOR
   COUNTER
+}
+
+enum SurfaceOpeningType {
+  WINDOW
+  DOOR
+  CUTOUT
+  OTHER
 }
 
 enum PatternType {
@@ -45,6 +61,13 @@ enum EstimateRunStatus {
   FAILED
 }
 
+enum InventoryReservationStatus {
+  ACTIVE
+  RELEASED
+  CONVERTED
+  EXPIRED
+}
+
 model Company {
   id             String   @id @default(uuid())
   name           String
@@ -59,18 +82,24 @@ model Company {
   updatedAt      DateTime @updatedAt
 
   users          User[]
+  userPermissions UserPermission[]
   sessions       UserSession[]
   tiles          Tile[]
   tileSizes      TileSize[]
   tilePrices     TilePrice[]
   stocks         Stock[]
+  tileBatches    TileBatch[]
+  tileBatchStocks TileBatchStock[]
   projects       Project[]
   rooms          Room[]
   surfaces       Surface[]
+  surfaceOpenings SurfaceOpening[]
   projectTiles   ProjectTile[]
   projectCosts   ProjectCost[]
   versions       Version[]
   estimateRuns   EstimateRun[]
+  inventoryReservations InventoryReservation[]
+  inventoryReservationItems InventoryReservationItem[]
   versionPdfs    VersionPdf[]
   auditLogs      AuditLog[]
 }
@@ -88,7 +117,9 @@ model User {
 
   company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   sessions  UserSession[]
+  permissions UserPermission[]
   estimateRuns EstimateRun[]
+  inventoryReservations InventoryReservation[]
   auditLogs    AuditLog[]
 
   @@unique([companyId, email])
@@ -111,6 +142,20 @@ model UserSession {
   @@id([companyId, id])
   @@index([companyId])
   @@index([userId])
+}
+
+model UserPermission {
+  companyId   String
+  userId      String
+  permission  Permission
+  createdAt   DateTime @default(now())
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user        User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, userId, permission])
+  @@index([companyId])
+  @@index([companyId, userId])
 }
 
 model Tile {
@@ -144,11 +189,45 @@ model TileSize {
   tile     Tile         @relation(fields: [companyId, tileId], references: [companyId, id], onDelete: Cascade)
   prices   TilePrice[]
   stock    Stock?
+  batches  TileBatch[]
   projects ProjectTile[]
+  reservationItems InventoryReservationItem[]
 
   @@unique([companyId, id])
   @@index([companyId])
   @@index([companyId, tileId])
+}
+
+model TileBatch {
+  id         String   @id @default(uuid())
+  companyId  String
+  tileSizeId String
+  batchCode  String
+  shadeCode  String?
+  createdAt  DateTime @default(now())
+
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tileSize   TileSize  @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+  stock      TileBatchStock?
+  projectTiles ProjectTile[]
+  reservationItems InventoryReservationItem[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, tileSizeId, batchCode])
+  @@index([companyId])
+  @@index([companyId, tileSizeId])
+}
+
+model TileBatchStock {
+  companyId    String
+  tileBatchId  String
+  availableUnits Int
+
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  batch        TileBatch @relation(fields: [companyId, tileBatchId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, tileBatchId])
+  @@index([companyId])
 }
 
 model TilePrice {
@@ -191,6 +270,7 @@ model Project {
   cost       ProjectCost?
   versions   Version[]
   estimateRuns EstimateRun[]
+  inventoryReservations InventoryReservation[]
 
   @@unique([companyId, id])
   @@index([companyId])
@@ -229,11 +309,56 @@ model EstimateRun {
   project          Project           @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
   requestedByUser  User?             @relation(fields: [companyId, requestedByUserId], references: [companyId, id], onDelete: Restrict)
   version          Version?          @relation(fields: [companyId, projectId, versionCreatedAt], references: [companyId, projectId, createdAt], onDelete: Restrict)
+  inventoryReservations InventoryReservation[]
 
   @@unique([companyId, id])
   @@index([companyId])
   @@index([companyId, projectId])
   @@index([companyId, requestedByUserId])
+}
+
+model InventoryReservation {
+  id               String                     @id @default(uuid())
+  companyId         String
+  projectId         String
+  estimateRunId     String?
+  requestedByUserId String?
+  status           InventoryReservationStatus @default(ACTIVE)
+  createdAt        DateTime                   @default(now())
+  expiresAt        DateTime
+  releasedAt       DateTime?
+
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project          Project      @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  estimateRun      EstimateRun? @relation(fields: [companyId, estimateRunId], references: [companyId, id], onDelete: Restrict)
+  requestedByUser  User?        @relation(fields: [companyId, requestedByUserId], references: [companyId, id], onDelete: Restrict)
+  items            InventoryReservationItem[]
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, projectId])
+  @@index([companyId, estimateRunId])
+  @@index([companyId, status, expiresAt])
+}
+
+model InventoryReservationItem {
+  id             String   @id @default(uuid())
+  companyId       String
+  reservationId   String
+  tileSizeId      String
+  tileBatchId     String?
+  units           Int
+
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reservation     InventoryReservation @relation(fields: [companyId, reservationId], references: [companyId, id], onDelete: Cascade)
+  tileSize        TileSize             @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+  tileBatch       TileBatch?           @relation(fields: [companyId, tileBatchId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, reservationId])
+  @@index([companyId, tileSizeId])
+  @@index([companyId, tileBatchId])
 }
 
 model AuditLog {
@@ -261,25 +386,50 @@ model Surface {
   roomId String
   type   SurfaceType
   area   Decimal     @db.Decimal(14, 6)
+  width  Decimal?    @db.Decimal(14, 6)
+  height Decimal?    @db.Decimal(14, 6)
+  patternOverride PatternType?
+  orientationDeg  Int?
 
   company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   room   Room          @relation(fields: [companyId, roomId], references: [companyId, id], onDelete: Cascade)
   tiles  ProjectTile[]
+  openings SurfaceOpening[]
 
   @@unique([companyId, id])
   @@index([companyId])
   @@index([companyId, roomId])
 }
 
+model SurfaceOpening {
+  id        String            @id @default(uuid())
+  companyId String
+  surfaceId String
+  type      SurfaceOpeningType
+  area      Decimal           @db.Decimal(14, 6)
+  width     Decimal?          @db.Decimal(14, 6)
+  height    Decimal?          @db.Decimal(14, 6)
+  createdAt DateTime          @default(now())
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  surface   Surface @relation(fields: [companyId, surfaceId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([companyId, surfaceId])
+}
+
 model ProjectTile {
   companyId       String
   surfaceId      String
   tileSizeId     String
+  tileBatchId    String?
   wastagePercent Decimal @default(0) @db.Decimal(5, 2)
 
   company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   surface        Surface  @relation(fields: [companyId, surfaceId], references: [companyId, id], onDelete: Cascade)
   tileSize       TileSize @relation(fields: [companyId, tileSizeId], references: [companyId, id], onDelete: Cascade)
+  tileBatch      TileBatch? @relation(fields: [companyId, tileBatchId], references: [companyId, id], onDelete: Restrict)
 
   @@id([companyId, surfaceId, tileSizeId])
   @@index([companyId])

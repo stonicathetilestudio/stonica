@@ -11,6 +11,7 @@ export class PatternWastageService {
       surfaceId: string;
       tileSizeId: string;
       tileType: 'TILE' | 'SLAB';
+      patternOverride?: PatternType | null;
       projectTileWastagePercent?: number | null;
     }>;
   }): PatternWastageResult {
@@ -18,28 +19,10 @@ export class PatternWastageService {
 
     const base = clampPercent(params.companyDefaultWastagePercent);
 
-    const patternFactor = (() => {
-      switch (params.pattern) {
-        case 'BOOKMATCH':
-          return 12;
-        case 'HERRINGBONE':
-          return 15;
-        case 'NORMAL':
-        default:
-          return 0;
-      }
-    })();
-
     rules.push({
       ruleId: 'BASE_COMPANY_DEFAULT',
       input: { companyDefaultWastagePercent: base },
       output: { base },
-    });
-
-    rules.push({
-      ruleId: 'PATTERN_FACTOR',
-      input: { pattern: params.pattern },
-      output: { patternFactor },
     });
 
     const wastagePercentByProjectTileKey: Record<string, number> = {};
@@ -47,6 +30,37 @@ export class PatternWastageService {
       {};
 
     for (const pt of params.projectTiles) {
+      const effectivePattern = pt.patternOverride ?? params.pattern;
+      const patternFactor = (() => {
+        switch (effectivePattern) {
+          case 'BOOKMATCH':
+            return 12;
+          case 'HERRINGBONE':
+            return 15;
+          case 'NORMAL':
+          default:
+            return 0;
+        }
+      })();
+
+      if (pt.patternOverride) {
+        rules.push({
+          ruleId: 'SURFACE_PATTERN_OVERRIDE',
+          input: {
+            surfaceId: pt.surfaceId,
+            tileSizeId: pt.tileSizeId,
+            patternOverride: pt.patternOverride,
+          },
+          output: { effectivePattern },
+        });
+      }
+
+      rules.push({
+        ruleId: 'PATTERN_FACTOR',
+        input: { pattern: effectivePattern, surfaceId: pt.surfaceId, tileSizeId: pt.tileSizeId },
+        output: { patternFactor },
+      });
+
       const slabFactor = pt.tileType === 'SLAB' ? 8 : 0;
       const computed = clampPercent(base + patternFactor + slabFactor);
 
@@ -58,7 +72,9 @@ export class PatternWastageService {
 
       const key = projectTileKey(pt.surfaceId, pt.tileSizeId);
       wastagePercentByProjectTileKey[key] = computed;
-      wastageSourceByProjectTileKey[key] = 'PATTERN_BASED';
+      wastageSourceByProjectTileKey[key] = pt.patternOverride
+        ? 'SURFACE_PATTERN_OVERRIDE'
+        : 'PATTERN_BASED';
 
       if (typeof pt.projectTileWastagePercent === 'number') {
         const override = clampPercent(pt.projectTileWastagePercent);

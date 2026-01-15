@@ -13,6 +13,8 @@ import { SecurityModule } from './security/security.module';
 import { EnginePersistenceModule } from './engine/engine-persistence.module';
 import { TilesModule } from './tiles/tiles.module';
 import { ProjectsModule } from './projects/projects.module';
+import { ReservationsModule } from './reservations/reservations.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { ProjectsModule } from './projects/projects.module';
     QuotationsModule,
     TilesModule,
     ProjectsModule,
+    ReservationsModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

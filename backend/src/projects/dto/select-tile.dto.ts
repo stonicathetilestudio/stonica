@@ -5,6 +5,10 @@ export class SelectTileDto {
   tileSizeId!: string;
 
   @IsOptional()
+  @IsUUID()
+  tileBatchId?: string;
+
+  @IsOptional()
   @IsNumber()
   @Min(0)
   @Max(80)

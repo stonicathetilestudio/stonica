@@ -36,6 +36,10 @@ export class EstimatesService {
     private readonly confidenceEngine: ConfidenceService,
   ) {}
 
+  private prismaAny(): any {
+    return this.prisma as unknown as any;
+  }
+
   async run(dto: RunEstimateDto) {
     const ctx = this.requestContext.get();
     if (!ctx?.companyId) {
@@ -69,7 +73,7 @@ export class EstimatesService {
         module: 'LOAD_PROJECT',
       });
 
-      const project = await this.prisma.project.findUnique({
+      const project = await this.prismaAny().project.findUnique({
         where: { companyId_id: { companyId, id: dto.projectId } },
         select: {
           id: true,
@@ -87,10 +91,21 @@ export class EstimatesService {
                   roomId: true,
                   type: true,
                   area: true,
+                  width: true,
+                  height: true,
+                  patternOverride: true,
+                  orientationDeg: true,
+                  openings: {
+                    select: { area: true },
+                  },
                   tiles: {
                     select: {
                       surfaceId: true,
                       tileSizeId: true,
+                      tileBatchId: true,
+                      tileBatch: {
+                        select: { id: true, batchCode: true, shadeCode: true },
+                      },
                       wastagePercent: true,
                       tileSize: {
                         select: {
@@ -121,10 +136,17 @@ export class EstimatesService {
         roomId: string;
         type: string;
         area: DecimalLike;
+        width?: DecimalLike | null;
+        height?: DecimalLike | null;
+        openings?: Array<{ area: DecimalLike }>;
       }> = [];
       const projectTiles: Array<{
         surfaceId: string;
         tileSizeId: string;
+        tileBatchId?: string | null;
+        batchCode?: string | null;
+        shadeCode?: string | null;
+        surfacePatternOverride?: PatternType | null;
         tileType: 'TILE' | 'SLAB';
         coverage: DecimalLike;
         tileId: string;
@@ -141,12 +163,19 @@ export class EstimatesService {
             roomId: surface.roomId,
             type: surface.type,
             area: surface.area,
+            width: (surface as any).width ?? null,
+            height: (surface as any).height ?? null,
+            openings: (surface as any).openings ?? [],
           });
 
           for (const pt of surface.tiles) {
             projectTiles.push({
               surfaceId: pt.surfaceId,
               tileSizeId: pt.tileSizeId,
+              tileBatchId: pt.tileBatchId ?? null,
+              batchCode: pt.tileBatch?.batchCode ?? null,
+              shadeCode: pt.tileBatch?.shadeCode ?? null,
+              surfacePatternOverride: (surface as any).patternOverride ?? null,
               tileType: pt.tileSize.tile.type,
               coverage: pt.tileSize.coverage,
               tileId: pt.tileSize.tile.id,
@@ -187,37 +216,89 @@ export class EstimatesService {
           surfaceId: pt.surfaceId,
           tileSizeId: pt.tileSizeId,
           tileType: pt.tileType,
+          patternOverride: pt.surfacePatternOverride ?? null,
           projectTileWastagePercent: pt.projectTileWastagePercent,
         })),
       });
 
-      const requiredUnitsByTileSizeId = this.costEngine.compute({
-        labourRatePerArea: Number(project.company.labourRate),
-        transport: dto.transport,
-        taxPercent: dto.taxPercent,
-        taxMode,
-        taxScope,
-        netAreaBySurfaceId: surfaceIntelligence.netAreaBySurfaceId,
-        projectTiles: projectTiles.map((pt) => ({
-          surfaceId: pt.surfaceId,
-          tileSizeId: pt.tileSizeId,
-          coverage: pt.coverage,
-        })),
-        wastagePercentByProjectTileKey: wastage.wastagePercentByProjectTileKey,
-        inventorySnapshot: [],
-      }).unitsByTileSizeId;
+      const requiredUnitsBySurfaceTileKey: Record<string, number> = {};
+      for (const pt of projectTiles) {
+        const surfaceArea =
+          surfaceIntelligence.netAreaBySurfaceId[pt.surfaceId] ?? 0;
+        const coverage = toNumber(pt.coverage);
+        const key = `${pt.surfaceId}:${pt.tileSizeId}`;
+        const wastagePercent = wastage.wastagePercentByProjectTileKey[key] ?? 0;
+        if (coverage <= 0) {
+          requiredUnitsBySurfaceTileKey[key] = 0;
+          continue;
+        }
+        requiredUnitsBySurfaceTileKey[key] = Math.ceil(
+          (surfaceArea * (1 + wastagePercent / 100)) / coverage,
+        );
+      }
+
+      const requiredUnitsByTileSizeId: Record<string, number> = {};
+      for (const [key, units] of Object.entries(requiredUnitsBySurfaceTileKey)) {
+        const tileSizeId = key.split(':')[1] ?? '';
+        if (!tileSizeId) continue;
+        requiredUnitsByTileSizeId[tileSizeId] =
+          (requiredUnitsByTileSizeId[tileSizeId] ?? 0) + units;
+      }
+
+      const requiredUnitsByTileSizeIdForInventory: Record<string, number> = {};
+      for (const pt of projectTiles) {
+        if (pt.tileBatchId) continue;
+        const key = `${pt.surfaceId}:${pt.tileSizeId}`;
+        const units = requiredUnitsBySurfaceTileKey[key] ?? 0;
+        requiredUnitsByTileSizeIdForInventory[pt.tileSizeId] =
+          (requiredUnitsByTileSizeIdForInventory[pt.tileSizeId] ?? 0) + units;
+      }
+
+      const requiredUnitsByTileBatchId: Record<string, number> = {};
+      const tileBatchIds: string[] = [];
+      for (const pt of projectTiles) {
+        if (!pt.tileBatchId) continue;
+        tileBatchIds.push(pt.tileBatchId);
+        const key = `${pt.surfaceId}:${pt.tileSizeId}`;
+        const units = requiredUnitsBySurfaceTileKey[key] ?? 0;
+        requiredUnitsByTileBatchId[pt.tileBatchId] =
+          (requiredUnitsByTileBatchId[pt.tileBatchId] ?? 0) + units;
+      }
 
       auditEvents.push({
         at: new Date().toISOString(),
         module: 'C_INVENTORY_VALIDATION',
-        data: { tileSizeCount: Object.keys(requiredUnitsByTileSizeId).length },
+        data: {
+          tileSizeCount: Object.keys(requiredUnitsByTileSizeIdForInventory)
+            .length,
+        },
       });
 
       const inventory = await this.inventory.validateAndSnapshot({
         companyId,
-        tileSizeIds: Object.keys(requiredUnitsByTileSizeId),
-        requiredUnitsByTileSizeId,
+        tileSizeIds: Object.keys(requiredUnitsByTileSizeIdForInventory),
+        tileBatchIds,
+        requiredUnitsByTileSizeId: requiredUnitsByTileSizeIdForInventory,
+        requiredUnitsByTileBatchId,
       });
+
+      const unitPriceByTileSizeId = new Map<string, number>();
+      const pricingUnitByTileSizeId = new Map<string, PricingUnit>();
+      const currencyByTileSizeId = new Map<string, string>();
+      const unitsPerBoxByTileSizeId = new Map<string, number | null>();
+      const minOrderBoxesByTileSizeId = new Map<string, number | null>();
+      const priceCreatedAtIsoByTileSizeId = new Map<string, string | null>();
+      for (const item of inventory.snapshot) {
+        unitPriceByTileSizeId.set(item.tileSizeId, item.pricePerUnit);
+        pricingUnitByTileSizeId.set(item.tileSizeId, item.pricingUnit);
+        currencyByTileSizeId.set(item.tileSizeId, item.currency);
+        unitsPerBoxByTileSizeId.set(item.tileSizeId, item.unitsPerBox);
+        minOrderBoxesByTileSizeId.set(item.tileSizeId, item.minOrderBoxes);
+        priceCreatedAtIsoByTileSizeId.set(
+          item.tileSizeId,
+          item.priceCreatedAtIso,
+        );
+      }
 
       auditEvents.push({
         at: new Date().toISOString(),
@@ -240,43 +321,9 @@ export class EstimatesService {
         inventorySnapshot: inventory.snapshot,
       });
 
-      const unitPriceByTileSizeId = new Map<string, number>();
-      const pricingUnitByTileSizeId = new Map<string, PricingUnit>();
-      const currencyByTileSizeId = new Map<string, string>();
-      const unitsPerBoxByTileSizeId = new Map<string, number | null>();
-      const minOrderBoxesByTileSizeId = new Map<string, number | null>();
-      const priceCreatedAtIsoByTileSizeId = new Map<string, string | null>();
-      for (const item of inventory.snapshot) {
-        unitPriceByTileSizeId.set(item.tileSizeId, item.pricePerUnit);
-        pricingUnitByTileSizeId.set(item.tileSizeId, item.pricingUnit);
-        currencyByTileSizeId.set(item.tileSizeId, item.currency);
-        unitsPerBoxByTileSizeId.set(item.tileSizeId, item.unitsPerBox);
-        minOrderBoxesByTileSizeId.set(item.tileSizeId, item.minOrderBoxes);
-        priceCreatedAtIsoByTileSizeId.set(
-          item.tileSizeId,
-          item.priceCreatedAtIso,
-        );
-      }
-
       const requiredBoxesByTileSizeId = cost.requiredBoxesByTileSizeId ?? {};
       const procurementUnitsByTileSizeId =
         cost.procurementUnitsByTileSizeId ?? {};
-
-      const requiredUnitsBySurfaceTileKey: Record<string, number> = {};
-      for (const pt of projectTiles) {
-        const surfaceArea =
-          surfaceIntelligence.netAreaBySurfaceId[pt.surfaceId] ?? 0;
-        const coverage = toNumber(pt.coverage);
-        const key = `${pt.surfaceId}:${pt.tileSizeId}`;
-        const wastagePercent = wastage.wastagePercentByProjectTileKey[key] ?? 0;
-        if (coverage <= 0) {
-          requiredUnitsBySurfaceTileKey[key] = 0;
-          continue;
-        }
-        requiredUnitsBySurfaceTileKey[key] = Math.ceil(
-          (surfaceArea * (1 + wastagePercent / 100)) / coverage,
-        );
-      }
 
       auditEvents.push({
         at: new Date().toISOString(),
@@ -342,6 +389,10 @@ export class EstimatesService {
               const minOrderBoxes =
                 minOrderBoxesByTileSizeId.get(pt.tileSizeId) ?? null;
 
+              const tileBatchId = (pt as any).tileBatchId ?? null;
+              const batchCode = (pt as any).tileBatch?.batchCode ?? null;
+              const shadeCode = (pt as any).tileBatch?.shadeCode ?? null;
+
               const requiredBoxes =
                 requiredBoxesByTileSizeId[pt.tileSizeId] ?? null;
               const procurementUnits =
@@ -357,6 +408,9 @@ export class EstimatesService {
                 tileId: tile.id,
                 tileName: tile.name,
                 tileType: tile.type,
+                tileBatchId,
+                batchCode,
+                shadeCode,
                 sizeLabel: `${width}x${height}`,
                 coverage,
                 wastagePercent,
@@ -565,6 +619,58 @@ export class EstimatesService {
 
       throw new BadRequestException('Unable to run estimate');
     }
+  }
+
+  async listEstimateRuns(projectId: string) {
+    const ctx = this.requestContext.get();
+    if (!ctx?.companyId) {
+      throw new InternalServerErrorException('Missing company context');
+    }
+
+    const companyId = ctx.companyId;
+    return this.prisma.estimateRun.findMany({
+      where: { companyId, projectId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        projectId: true,
+        status: true,
+        confidenceScore: true,
+        pattern: true,
+        versionCreatedAt: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async getEstimateRun(estimateRunId: string) {
+    const ctx = this.requestContext.get();
+    if (!ctx?.companyId) {
+      throw new InternalServerErrorException('Missing company context');
+    }
+
+    const companyId = ctx.companyId;
+    const run = await this.prisma.estimateRun.findUnique({
+      where: { companyId_id: { companyId, id: estimateRunId } },
+      select: {
+        id: true,
+        projectId: true,
+        status: true,
+        confidenceScore: true,
+        pattern: true,
+        inputJson: true,
+        outputJson: true,
+        auditJson: true,
+        versionCreatedAt: true,
+        createdAt: true,
+      },
+    });
+
+    if (!run) {
+      throw new BadRequestException('Estimate run not found');
+    }
+
+    return run;
   }
 }
 

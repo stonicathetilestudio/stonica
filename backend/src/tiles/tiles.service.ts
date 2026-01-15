@@ -3,7 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { CreateTileDto } from './dto/create-tile.dto';
 import { CreateTileSizeDto } from './dto/create-tile-size.dto';
+import { CreateTileBatchDto } from './dto/create-tile-batch.dto';
 import { SetTilePriceDto } from './dto/set-tile-price.dto';
+import { SetBatchStockDto } from './dto/set-batch-stock.dto';
 import { SetStockDto } from './dto/set-stock.dto';
 
 @Injectable()
@@ -12,6 +14,10 @@ export class TilesService {
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
   ) {}
+
+  private prismaAny(): any {
+    return this.prisma as unknown as any;
+  }
 
   async createTile(dto: CreateTileDto) {
     const companyId = this.getCompanyIdOrThrow();
@@ -31,6 +37,105 @@ export class TilesService {
         brand: true,
         collection: true,
         finish: true,
+      },
+    });
+  }
+
+  async listTiles() {
+    const companyId = this.getCompanyIdOrThrow();
+    return this.prisma.tile.findMany({
+      where: { companyId },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        brand: true,
+        collection: true,
+        finish: true,
+      },
+    });
+  }
+
+  async getTile(tileId: string) {
+    const companyId = this.getCompanyIdOrThrow();
+    const tile = await this.prismaAny().tile.findUnique({
+      where: { companyId_id: { companyId, id: tileId } },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        brand: true,
+        collection: true,
+        finish: true,
+        sizes: {
+          orderBy: { id: 'desc' },
+          select: {
+            id: true,
+            width: true,
+            height: true,
+            coverage: true,
+            unitsPerBox: true,
+            coveragePerBox: true,
+            minOrderBoxes: true,
+            stock: { select: { availableUnits: true } },
+            prices: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                pricePerUnit: true,
+                pricingUnit: true,
+                createdAt: true,
+              },
+            },
+            batches: {
+              orderBy: { createdAt: 'desc' },
+              select: {
+                id: true,
+                batchCode: true,
+                shadeCode: true,
+                createdAt: true,
+                stock: { select: { availableUnits: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!tile) {
+      throw new BadRequestException('Tile not found');
+    }
+
+    return tile;
+  }
+
+  async listSizes(tileId: string) {
+    const companyId = this.getCompanyIdOrThrow();
+    return this.prismaAny().tileSize.findMany({
+      where: { companyId, tileId },
+      orderBy: { id: 'desc' },
+      select: {
+        id: true,
+        tileId: true,
+        width: true,
+        height: true,
+        coverage: true,
+        unitsPerBox: true,
+        coveragePerBox: true,
+        minOrderBoxes: true,
+        stock: { select: { availableUnits: true } },
+        prices: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            pricePerUnit: true,
+            pricingUnit: true,
+            createdAt: true,
+          },
+        },
       },
     });
   }
@@ -103,6 +208,70 @@ export class TilesService {
     } catch {
       throw new BadRequestException('Unable to set stock');
     }
+  }
+
+  async createBatch(tileSizeId: string, dto: CreateTileBatchDto) {
+    const companyId = this.getCompanyIdOrThrow();
+    try {
+      return await this.prismaAny().tileBatch.create({
+        data: {
+          companyId,
+          tileSizeId,
+          batchCode: dto.batchCode,
+          shadeCode: dto.shadeCode,
+        },
+        select: {
+          id: true,
+          tileSizeId: true,
+          batchCode: true,
+          shadeCode: true,
+          createdAt: true,
+        },
+      });
+    } catch {
+      throw new BadRequestException('Unable to create tile batch');
+    }
+  }
+
+  async setBatchStock(tileBatchId: string, dto: SetBatchStockDto) {
+    const companyId = this.getCompanyIdOrThrow();
+    try {
+      return await this.prismaAny().tileBatchStock.upsert({
+        where: {
+          companyId_tileBatchId: {
+            companyId,
+            tileBatchId,
+          },
+        },
+        create: {
+          companyId,
+          tileBatchId,
+          availableUnits: dto.availableUnits,
+        },
+        update: {
+          availableUnits: dto.availableUnits,
+        },
+        select: { tileBatchId: true, availableUnits: true },
+      });
+    } catch {
+      throw new BadRequestException('Unable to set batch stock');
+    }
+  }
+
+  async listBatchesForTileSize(tileSizeId: string) {
+    const companyId = this.getCompanyIdOrThrow();
+    return this.prismaAny().tileBatch.findMany({
+      where: { companyId, tileSizeId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        tileSizeId: true,
+        batchCode: true,
+        shadeCode: true,
+        createdAt: true,
+        stock: { select: { availableUnits: true } },
+      },
+    });
   }
 
   private getCompanyIdOrThrow(): string {
