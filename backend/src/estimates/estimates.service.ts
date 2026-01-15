@@ -3,6 +3,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { EnginePersistenceService } from '../engine/engine-persistence.service';
@@ -35,10 +36,6 @@ export class EstimatesService {
     private readonly riskEngine: RiskAssumptionsService,
     private readonly confidenceEngine: ConfidenceService,
   ) {}
-
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
 
   async run(dto: RunEstimateDto) {
     const ctx = this.requestContext.get();
@@ -73,7 +70,58 @@ export class EstimatesService {
         module: 'LOAD_PROJECT',
       });
 
-      const project = await this.prismaAny().project.findUnique({
+      type ProjectRow = Prisma.ProjectGetPayload<{
+        select: {
+          id: true;
+          companyId: true;
+          company: {
+            select: { defaultWastage: true; labourRate: true; currency: true };
+          };
+          rooms: {
+            select: {
+              id: true;
+              name: true;
+              surfaces: {
+                select: {
+                  id: true;
+                  roomId: true;
+                  type: true;
+                  area: true;
+                  width: true;
+                  height: true;
+                  patternOverride: true;
+                  orientationDeg: true;
+                  openings: { select: { area: true } };
+                  tiles: {
+                    select: {
+                      surfaceId: true;
+                      tileSizeId: true;
+                      tileBatchId: true;
+                      tileBatch: {
+                        select: { id: true; batchCode: true; shadeCode: true };
+                      };
+                      wastagePercent: true;
+                      tileSize: {
+                        select: {
+                          id: true;
+                          width: true;
+                          height: true;
+                          coverage: true;
+                          tile: {
+                            select: { id: true; name: true; type: true };
+                          };
+                        };
+                      };
+                    };
+                  };
+                };
+              };
+            };
+          };
+        };
+      }>;
+
+      const project: ProjectRow | null = await this.prisma.project.findUnique({
         where: { companyId_id: { companyId, id: dto.projectId } },
         select: {
           id: true,
@@ -163,9 +211,9 @@ export class EstimatesService {
             roomId: surface.roomId,
             type: surface.type,
             area: surface.area,
-            width: (surface as any).width ?? null,
-            height: (surface as any).height ?? null,
-            openings: (surface as any).openings ?? [],
+            width: surface.width ?? null,
+            height: surface.height ?? null,
+            openings: surface.openings ?? [],
           });
 
           for (const pt of surface.tiles) {
@@ -175,7 +223,7 @@ export class EstimatesService {
               tileBatchId: pt.tileBatchId ?? null,
               batchCode: pt.tileBatch?.batchCode ?? null,
               shadeCode: pt.tileBatch?.shadeCode ?? null,
-              surfacePatternOverride: (surface as any).patternOverride ?? null,
+              surfacePatternOverride: surface.patternOverride ?? null,
               tileType: pt.tileSize.tile.type,
               coverage: pt.tileSize.coverage,
               tileId: pt.tileSize.tile.id,
@@ -238,7 +286,9 @@ export class EstimatesService {
       }
 
       const requiredUnitsByTileSizeId: Record<string, number> = {};
-      for (const [key, units] of Object.entries(requiredUnitsBySurfaceTileKey)) {
+      for (const [key, units] of Object.entries(
+        requiredUnitsBySurfaceTileKey,
+      )) {
         const tileSizeId = key.split(':')[1] ?? '';
         if (!tileSizeId) continue;
         requiredUnitsByTileSizeId[tileSizeId] =
@@ -374,8 +424,12 @@ export class EstimatesService {
               const key = `${pt.surfaceId}:${pt.tileSizeId}`;
               const wastagePercent =
                 wastage.wastagePercentByProjectTileKey[key] ?? 0;
-              const wastageSource =
+              const wastageSourceRaw =
                 wastage.wastageSourceByProjectTileKey[key] ?? 'PATTERN_BASED';
+              const wastageSource =
+                wastageSourceRaw === 'SURFACE_PATTERN_OVERRIDE'
+                  ? 'PATTERN_BASED'
+                  : wastageSourceRaw;
               const requiredUnits = requiredUnitsBySurfaceTileKey[key] ?? 0;
               const unitPrice = unitPriceByTileSizeId.get(pt.tileSizeId) ?? 0;
               const pricingUnit =
@@ -389,9 +443,9 @@ export class EstimatesService {
               const minOrderBoxes =
                 minOrderBoxesByTileSizeId.get(pt.tileSizeId) ?? null;
 
-              const tileBatchId = (pt as any).tileBatchId ?? null;
-              const batchCode = (pt as any).tileBatch?.batchCode ?? null;
-              const shadeCode = (pt as any).tileBatch?.shadeCode ?? null;
+              const tileBatchId = pt.tileBatchId ?? null;
+              const batchCode = pt.tileBatch?.batchCode ?? null;
+              const shadeCode = pt.tileBatch?.shadeCode ?? null;
 
               const requiredBoxes =
                 requiredBoxesByTileSizeId[pt.tileSizeId] ?? null;

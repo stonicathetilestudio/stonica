@@ -4,22 +4,21 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { Role } from '../auth/roles';
 import { Permission } from '../auth/permissions';
 import { CreateStaffUserDto } from './dto/create-staff-user.dto';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
+    private readonly billing: BillingService,
   ) {}
-
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
 
   async listUsers() {
     const ctx = this.requestContext.get();
@@ -29,7 +28,19 @@ export class UsersService {
 
     const companyId = ctx.companyId;
 
-    const users = await this.prismaAny().user.findMany({
+    type UserRow = Prisma.UserGetPayload<{
+      select: {
+        id: true;
+        email: true;
+        name: true;
+        role: true;
+        isActive: true;
+        createdAt: true;
+        permissions: { select: { permission: true; createdAt: true } };
+      };
+    }>;
+
+    const users: UserRow[] = await this.prisma.user.findMany({
       where: { companyId },
       orderBy: { createdAt: 'desc' },
       select: {
@@ -43,13 +54,15 @@ export class UsersService {
       },
     });
 
-    return (users as any[]).map((u) => ({
+    return users.map((u) => ({
       ...u,
-      permissions: (u.permissions ?? []).map((p: any) => p.permission),
+      permissions: (u.permissions ?? []).map((p) => p.permission),
     }));
   }
 
   async createStaff(dto: CreateStaffUserDto) {
+    await this.billing.assertCanCreateUser();
+
     const ctx = this.requestContext.get();
     if (!ctx?.companyId) {
       throw new InternalServerErrorException('Missing company context');
@@ -122,14 +135,16 @@ export class UsersService {
       }
     }
 
+    const normalizedPermissions = normalized as Permission[];
+
     await this.prisma.transaction(async (tx) => {
-      await (tx as unknown as any).userPermission.deleteMany({
+      await tx.userPermission.deleteMany({
         where: { companyId, userId: params.userId },
       });
 
       if (normalized.length > 0) {
-        await (tx as unknown as any).userPermission.createMany({
-          data: normalized.map((permission) => ({
+        await tx.userPermission.createMany({
+          data: normalizedPermissions.map((permission) => ({
             companyId,
             userId: params.userId,
             permission,
@@ -138,7 +153,18 @@ export class UsersService {
       }
     });
 
-    const updated = await this.prismaAny().user.findUnique({
+    type UpdatedUser = Prisma.UserGetPayload<{
+      select: {
+        id: true;
+        email: true;
+        name: true;
+        role: true;
+        isActive: true;
+        permissions: { select: { permission: true } };
+      };
+    }>;
+
+    const updated: UpdatedUser | null = await this.prisma.user.findUnique({
       where: { companyId_id: { companyId, id: params.userId } },
       select: {
         id: true,
@@ -156,9 +182,7 @@ export class UsersService {
 
     return {
       ...updated,
-      permissions: ((updated as any).permissions ?? []).map(
-        (p: any) => p.permission,
-      ),
+      permissions: (updated.permissions ?? []).map((p) => p.permission),
     };
   }
 }

@@ -32,7 +32,10 @@ export class UsersController {
 
   @Permissions(Permission.PERMISSIONS_MANAGE)
   @Post(':userId/permissions')
-  setPermissions(@Param('userId') userId: string, @Body() dto: SetUserPermissionsDto) {
+  setPermissions(
+    @Param('userId') userId: string,
+    @Body() dto: SetUserPermissionsDto,
+  ) {
     return this.users.setPermissions({ userId, permissions: dto.permissions });
   }
 }

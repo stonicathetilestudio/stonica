@@ -9,7 +9,7 @@ import {
 import { Prisma, PrismaClient } from '@prisma/client';
 import { RequestContextService } from '../request-context/request-context.service';
 
-const NON_TENANT_MODELS = new Set<string>(['Company']);
+const NON_TENANT_MODELS = new Set<string>(['Company', 'Plan']);
 
 const IMMUTABLE_MODELS = new Set<string>([
   'Version',
@@ -81,6 +81,8 @@ const TENANT_COMPOUND_WHERE_KEYS: Record<string, string[]> = {
   SurfaceOpening: ['companyId_id'],
   ProjectTile: ['companyId_surfaceId_tileSizeId'],
   ProjectCost: ['companyId_projectId'],
+  CompanySubscription: ['companyId_id'],
+  UsageCounter: ['companyId_periodStart'],
   Version: ['companyId_projectId_createdAt'],
   EstimateRun: ['companyId_id'],
   InventoryReservation: ['companyId_id'],
@@ -106,6 +108,7 @@ const TENANT_ID_TO_COMPOUND_KEY: Record<
   EstimateRun: { idField: 'id', compoundKey: 'companyId_id' },
   InventoryReservation: { idField: 'id', compoundKey: 'companyId_id' },
   InventoryReservationItem: { idField: 'id', compoundKey: 'companyId_id' },
+  CompanySubscription: { idField: 'id', compoundKey: 'companyId_id' },
   VersionPdf: { idField: 'id', compoundKey: 'companyId_id' },
   AuditLog: { idField: 'id', compoundKey: 'companyId_id' },
 };

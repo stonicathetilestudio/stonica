@@ -4,6 +4,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { CreateReservationDto } from './dto/create-reservation.dto';
@@ -14,10 +15,6 @@ export class ReservationsService {
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
   ) {}
-
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
 
   async create(dto: CreateReservationDto) {
     const ctx = this.requestContext.get();
@@ -52,7 +49,12 @@ export class ReservationsService {
     // Validate batches match tile sizes
     for (const item of dto.items) {
       if (!item.tileBatchId) continue;
-      const batch = await this.prismaAny().tileBatch.findUnique({
+
+      type BatchRow = Prisma.TileBatchGetPayload<{
+        select: { id: true; tileSizeId: true };
+      }>;
+
+      const batch: BatchRow | null = await this.prisma.tileBatch.findUnique({
         where: { companyId_id: { companyId, id: item.tileBatchId } },
         select: { id: true, tileSizeId: true },
       });
@@ -87,8 +89,13 @@ export class ReservationsService {
 
     // Compute active reserved units for only relevant ids
     const now = new Date();
-    const activeReservedItems = await this.prismaAny().inventoryReservationItem.findMany(
-      {
+
+    type ReservedItemRow = Prisma.InventoryReservationItemGetPayload<{
+      select: { tileSizeId: true; tileBatchId: true; units: true };
+    }>;
+
+    const activeReservedItems: ReservedItemRow[] =
+      await this.prisma.inventoryReservationItem.findMany({
         where: {
           companyId,
           OR: [
@@ -101,8 +108,7 @@ export class ReservationsService {
           },
         },
         select: { tileSizeId: true, tileBatchId: true, units: true },
-      },
-    );
+      });
 
     const reservedUnitsByTileSizeId = new Map<string, number>();
     const reservedUnitsByTileBatchId = new Map<string, number>();
@@ -138,7 +144,8 @@ export class ReservationsService {
       });
 
       const stockByTileSizeId = new Map<string, number>();
-      for (const s of stocks) stockByTileSizeId.set(s.tileSizeId, s.availableUnits);
+      for (const s of stocks)
+        stockByTileSizeId.set(s.tileSizeId, s.availableUnits);
 
       for (const tileSizeId of tileSizeIdsNeedingTileSizeStockCheck) {
         const stockUnits = stockByTileSizeId.get(tileSizeId);
@@ -164,18 +171,26 @@ export class ReservationsService {
     }
 
     if (tileBatchIds.length > 0) {
-      const batchStocks = await this.prismaAny().tileBatchStock.findMany({
-        where: { companyId, tileBatchId: { in: tileBatchIds } },
-        select: { tileBatchId: true, availableUnits: true },
-      });
+      type BatchStockRow = Prisma.TileBatchStockGetPayload<{
+        select: { tileBatchId: true; availableUnits: true };
+      }>;
+
+      const batchStocks: BatchStockRow[] =
+        await this.prisma.tileBatchStock.findMany({
+          where: { companyId, tileBatchId: { in: tileBatchIds } },
+          select: { tileBatchId: true, availableUnits: true },
+        });
 
       const stockByTileBatchId = new Map<string, number>();
-      for (const s of batchStocks) stockByTileBatchId.set(s.tileBatchId, s.availableUnits);
+      for (const s of batchStocks)
+        stockByTileBatchId.set(s.tileBatchId, s.availableUnits);
 
       for (const tileBatchId of tileBatchIds) {
         const stockUnits = stockByTileBatchId.get(tileBatchId);
         if (stockUnits === undefined) {
-          throw new BadRequestException('No batch stock record found for tile batch');
+          throw new BadRequestException(
+            'No batch stock record found for tile batch',
+          );
         }
         const reservedUnits = reservedUnitsByTileBatchId.get(tileBatchId) ?? 0;
         const effective = Math.max(0, stockUnits - reservedUnits);
@@ -199,34 +214,62 @@ export class ReservationsService {
       });
     }
 
-    return this.prismaAny().inventoryReservation.create({
-      data: {
-        companyId,
-        projectId: dto.projectId,
-        estimateRunId: dto.estimateRunId ?? null,
-        requestedByUserId,
-        expiresAt,
-        items: {
-          create: dto.items.map((i) => ({
-            tileSizeId: i.tileSizeId,
-            tileBatchId: i.tileBatchId ?? null,
-            units: i.units,
-          })),
-        },
-      },
+    type CreatedReservation = Prisma.InventoryReservationGetPayload<{
       select: {
-        id: true,
-        projectId: true,
-        estimateRunId: true,
-        status: true,
-        createdAt: true,
-        expiresAt: true,
-        releasedAt: true,
+        id: true;
+        projectId: true;
+        estimateRunId: true;
+        status: true;
+        createdAt: true;
+        expiresAt: true;
+        releasedAt: true;
         items: {
-          select: { id: true, tileSizeId: true, tileBatchId: true, units: true },
+          select: {
+            id: true;
+            tileSizeId: true;
+            tileBatchId: true;
+            units: true;
+          };
+        };
+      };
+    }>;
+
+    const created: CreatedReservation =
+      await this.prisma.inventoryReservation.create({
+        data: {
+          companyId,
+          projectId: dto.projectId,
+          estimateRunId: dto.estimateRunId ?? null,
+          requestedByUserId,
+          expiresAt,
+          items: {
+            create: dto.items.map((i) => ({
+              tileSizeId: i.tileSizeId,
+              tileBatchId: i.tileBatchId ?? null,
+              units: i.units,
+            })),
+          },
         },
-      },
-    });
+        select: {
+          id: true,
+          projectId: true,
+          estimateRunId: true,
+          status: true,
+          createdAt: true,
+          expiresAt: true,
+          releasedAt: true,
+          items: {
+            select: {
+              id: true,
+              tileSizeId: true,
+              tileBatchId: true,
+              units: true,
+            },
+          },
+        },
+      });
+
+    return created;
   }
 
   async release(reservationId: string) {
@@ -238,18 +281,23 @@ export class ReservationsService {
     const companyId = ctx.companyId;
 
     try {
-      const updated = await this.prismaAny().inventoryReservation.update({
-        where: { companyId_id: { companyId, id: reservationId } },
-        data: {
-          status: 'RELEASED',
-          releasedAt: new Date(),
-        },
-        select: {
-          id: true,
-          status: true,
-          releasedAt: true,
-        },
-      });
+      type ReleasedReservation = Prisma.InventoryReservationGetPayload<{
+        select: { id: true; status: true; releasedAt: true };
+      }>;
+
+      const updated: ReleasedReservation =
+        await this.prisma.inventoryReservation.update({
+          where: { companyId_id: { companyId, id: reservationId } },
+          data: {
+            status: 'RELEASED',
+            releasedAt: new Date(),
+          },
+          select: {
+            id: true,
+            status: true,
+            releasedAt: true,
+          },
+        });
       return updated;
     } catch {
       throw new BadRequestException('Unable to release reservation');

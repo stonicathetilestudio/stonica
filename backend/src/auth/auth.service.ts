@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma } from '@prisma/client';
+import { CompanyStatus, Prisma } from '@prisma/client';
 import { RequestContextService } from '../request-context/request-context.service';
 import { Role } from './roles';
 import {
@@ -84,10 +84,14 @@ export class AuthService {
   }) {
     const company = await this.prisma.company.findUnique({
       where: { slug: params.companySlug },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!company) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (company.status !== CompanyStatus.ACTIVE) {
+      throw new UnauthorizedException('Company is not active');
     }
 
     this.requestContext.set({ companyId: company.id });
@@ -142,6 +146,14 @@ export class AuthService {
     }
 
     this.requestContext.set({ companyId: payload.companyId });
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: payload.companyId },
+      select: { status: true },
+    });
+    if (company?.status && company.status !== CompanyStatus.ACTIVE) {
+      throw new UnauthorizedException('Company is not active');
+    }
 
     const session = await this.prisma.userSession.findUnique({
       where: {

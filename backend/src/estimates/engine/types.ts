@@ -58,7 +58,10 @@ export type PatternWastageResult = {
   wastagePercentByProjectTileKey: Record<string, number>;
   wastageSourceByProjectTileKey: Record<
     string,
-    'PROJECT_TILE_OVERRIDE' | 'DEALER_OVERRIDE' | 'PATTERN_BASED' | 'SURFACE_PATTERN_OVERRIDE'
+    | 'PROJECT_TILE_OVERRIDE'
+    | 'DEALER_OVERRIDE'
+    | 'PATTERN_BASED'
+    | 'SURFACE_PATTERN_OVERRIDE'
   >;
   rules: WastageRuleAudit[];
   overrides: {

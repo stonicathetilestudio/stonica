@@ -8,6 +8,7 @@ import {
 import type { AuthenticatedUser } from './auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
+import { CompanyStatus } from '@prisma/client';
 
 @Injectable()
 export class CompanyScopeGuard implements CanActivate {
@@ -66,6 +67,15 @@ export class CompanyScopeGuard implements CanActivate {
     const now = new Date();
     if (session.expiresAt <= now) {
       throw new UnauthorizedException('Session expired');
+    }
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: user.companyId },
+      select: { status: true },
+    });
+
+    if (company?.status && company.status !== CompanyStatus.ACTIVE) {
+      throw new ForbiddenException('Company is not active');
     }
 
     return true;

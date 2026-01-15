@@ -10,6 +10,7 @@ import { GenerateQuotationDto } from './dto/generate-quotation.dto';
 import { PdfRendererService } from './services/pdf-renderer.service';
 import { S3StorageService } from './services/s3-storage.service';
 import { randomUUID } from 'node:crypto';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class QuotationsService {
@@ -19,6 +20,7 @@ export class QuotationsService {
     private readonly persistence: EnginePersistenceService,
     private readonly pdf: PdfRendererService,
     private readonly s3: S3StorageService,
+    private readonly billing: BillingService,
   ) {}
 
   async generateForVersion(dto: GenerateQuotationDto) {
@@ -78,6 +80,10 @@ export class QuotationsService {
       snapshotJson: version.snapshotJson,
     });
 
+    await this.billing.assertCanGeneratePdf({
+      sizeBytes: rendered.pdfBytes.length,
+    });
+
     const uploaded = await this.s3.putPdf({
       key,
       body: rendered.pdfBytes,
@@ -94,6 +100,10 @@ export class QuotationsService {
       sizeBytes: rendered.pdfBytes.length,
       contentType: rendered.contentType,
       actorUserId: actorUserId ?? undefined,
+    });
+
+    await this.billing.incrementPdfGenerated({
+      sizeBytes: rendered.pdfBytes.length,
     });
 
     return {

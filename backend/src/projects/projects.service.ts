@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { CreateProjectDto } from './dto/create-project.dto';
@@ -6,21 +7,21 @@ import { CreateRoomDto } from './dto/create-room.dto';
 import { CreateSurfaceDto } from './dto/create-surface.dto';
 import { CreateSurfaceOpeningDto } from './dto/create-surface-opening.dto';
 import { SelectTileDto } from './dto/select-tile.dto';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class ProjectsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
+    private readonly billing: BillingService,
   ) {}
 
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
-
   async createProject(dto: CreateProjectDto) {
+    await this.billing.assertCanCreateProject();
+
     const companyId = this.getCompanyIdOrThrow();
-    return this.prisma.project.create({
+    const created = await this.prisma.project.create({
       data: {
         companyId,
         clientName: dto.clientName,
@@ -28,6 +29,9 @@ export class ProjectsService {
       },
       select: { id: true, clientName: true, status: true, createdAt: true },
     });
+
+    await this.billing.incrementProjectsCreated();
+    return created;
   }
 
   async listProjects() {
@@ -41,7 +45,73 @@ export class ProjectsService {
 
   async getProject(projectId: string) {
     const companyId = this.getCompanyIdOrThrow();
-    const project = await this.prismaAny().project.findUnique({
+
+    type ProjectRow = Prisma.ProjectGetPayload<{
+      select: {
+        id: true;
+        clientName: true;
+        status: true;
+        createdAt: true;
+        rooms: {
+          select: {
+            id: true;
+            name: true;
+            surfaces: {
+              select: {
+                id: true;
+                type: true;
+                area: true;
+                width: true;
+                height: true;
+                patternOverride: true;
+                orientationDeg: true;
+                openings: {
+                  select: {
+                    id: true;
+                    type: true;
+                    area: true;
+                    width: true;
+                    height: true;
+                  };
+                  orderBy: { createdAt: 'desc' };
+                };
+                tiles: {
+                  select: {
+                    surfaceId: true;
+                    tileSizeId: true;
+                    tileBatchId: true;
+                    wastagePercent: true;
+                    tileBatch: {
+                      select: { id: true; batchCode: true; shadeCode: true };
+                    };
+                    tileSize: {
+                      select: {
+                        id: true;
+                        width: true;
+                        height: true;
+                        coverage: true;
+                        tile: {
+                          select: {
+                            id: true;
+                            name: true;
+                            type: true;
+                            brand: true;
+                            collection: true;
+                            finish: true;
+                          };
+                        };
+                      };
+                    };
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+    }>;
+
+    const project: ProjectRow | null = await this.prisma.project.findUnique({
       where: { companyId_id: { companyId, id: projectId } },
       select: {
         id: true,
@@ -62,7 +132,13 @@ export class ProjectsService {
                 patternOverride: true,
                 orientationDeg: true,
                 openings: {
-                  select: { id: true, type: true, area: true, width: true, height: true },
+                  select: {
+                    id: true,
+                    type: true,
+                    area: true,
+                    width: true,
+                    height: true,
+                  },
                   orderBy: { createdAt: 'desc' },
                 },
                 tiles: {
@@ -167,7 +243,7 @@ export class ProjectsService {
   async addSurface(roomId: string, dto: CreateSurfaceDto) {
     const companyId = this.getCompanyIdOrThrow();
     try {
-      return await this.prismaAny().surface.create({
+      return await this.prisma.surface.create({
         data: {
           companyId,
           roomId,
@@ -194,19 +270,27 @@ export class ProjectsService {
     }
   }
 
-  async listSurfaceOpenings(surfaceId: string) {
+  listSurfaceOpenings(surfaceId: string) {
     const companyId = this.getCompanyIdOrThrow();
-    return this.prismaAny().surfaceOpening.findMany({
+    return this.prisma.surfaceOpening.findMany({
       where: { companyId, surfaceId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, surfaceId: true, type: true, area: true, width: true, height: true, createdAt: true },
+      select: {
+        id: true,
+        surfaceId: true,
+        type: true,
+        area: true,
+        width: true,
+        height: true,
+        createdAt: true,
+      },
     });
   }
 
   async addSurfaceOpening(surfaceId: string, dto: CreateSurfaceOpeningDto) {
     const companyId = this.getCompanyIdOrThrow();
     try {
-      return await this.prismaAny().surfaceOpening.create({
+      return await this.prisma.surfaceOpening.create({
         data: {
           companyId,
           surfaceId,
@@ -215,7 +299,15 @@ export class ProjectsService {
           width: dto.width ?? null,
           height: dto.height ?? null,
         },
-        select: { id: true, surfaceId: true, type: true, area: true, width: true, height: true, createdAt: true },
+        select: {
+          id: true,
+          surfaceId: true,
+          type: true,
+          area: true,
+          width: true,
+          height: true,
+          createdAt: true,
+        },
       });
     } catch {
       throw new BadRequestException('Unable to add surface opening');
@@ -227,7 +319,11 @@ export class ProjectsService {
     try {
       const tileBatchId = dto.tileBatchId ?? null;
       if (tileBatchId) {
-        const batch = await this.prismaAny().tileBatch.findUnique({
+        type BatchRow = Prisma.TileBatchGetPayload<{
+          select: { id: true; tileSizeId: true };
+        }>;
+
+        const batch: BatchRow | null = await this.prisma.tileBatch.findUnique({
           where: { companyId_id: { companyId, id: tileBatchId } },
           select: { id: true, tileSizeId: true },
         });
@@ -239,7 +335,7 @@ export class ProjectsService {
         }
       }
 
-      return await this.prismaAny().projectTile.upsert({
+      return await this.prisma.projectTile.upsert({
         where: {
           companyId_surfaceId_tileSizeId: {
             companyId,

@@ -15,6 +15,8 @@ import { TilesModule } from './tiles/tiles.module';
 import { ProjectsModule } from './projects/projects.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { UsersModule } from './users/users.module';
+import { SuperAdminModule } from './superadmin/superadmin.module';
+import { BillingModule } from './billing/billing.module';
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { UsersModule } from './users/users.module';
     ProjectsModule,
     ReservationsModule,
     UsersModule,
+    BillingModule,
+    SuperAdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

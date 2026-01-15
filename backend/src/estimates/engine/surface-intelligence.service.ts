@@ -17,8 +17,10 @@ export class SurfaceIntelligenceService {
     const netAreaBySurfaceId: Record<string, number> = {};
 
     const surfaces = params.surfaces.map((s) => {
-      const width = s.width !== undefined && s.width !== null ? toNumber(s.width) : null;
-      const height = s.height !== undefined && s.height !== null ? toNumber(s.height) : null;
+      const width =
+        s.width !== undefined && s.width !== null ? toNumber(s.width) : null;
+      const height =
+        s.height !== undefined && s.height !== null ? toNumber(s.height) : null;
 
       const grossArea =
         width !== null && height !== null && width > 0 && height > 0

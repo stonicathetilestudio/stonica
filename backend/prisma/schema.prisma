@@ -18,6 +18,24 @@ enum Role {
   STAFF
 }
 
+enum CompanyStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+enum PlanName {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
 enum Permission {
   TILES_WRITE
   STOCK_WRITE
@@ -78,6 +96,7 @@ model Company {
   defaultWastage Decimal  @default(0) @db.Decimal(5, 2)
   labourRate     Decimal  @default(0) @db.Decimal(12, 2)
   slug           String   @unique
+  status         CompanyStatus @default(ACTIVE)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -102,6 +121,55 @@ model Company {
   inventoryReservationItems InventoryReservationItem[]
   versionPdfs    VersionPdf[]
   auditLogs      AuditLog[]
+
+  subscriptions  CompanySubscription[]
+  usageCounters  UsageCounter[]
+}
+
+model Plan {
+  id               String   @id @default(uuid())
+  name             PlanName @unique
+  maxUsers         Int      @default(0)
+  maxProjects      Int      @default(0)
+  maxAI            Int      @default(0)
+  maxStorage       BigInt   @default(0)
+  visualizerEnabled Boolean @default(false)
+  createdAt        DateTime @default(now())
+
+  subscriptions    CompanySubscription[]
+}
+
+model CompanySubscription {
+  id        String            @id @default(uuid())
+  companyId String
+  planId    String
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime
+  createdAt DateTime @default(now())
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan      Plan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@index([planId])
+}
+
+model UsageCounter {
+  companyId    String
+  periodStart  DateTime
+  aiRenders    Int    @default(0)
+  projects     Int    @default(0)
+  storageUsed  BigInt @default(0)
+  pdfCount     Int    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company      Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, periodStart])
+  @@index([companyId])
+  @@index([companyId, periodStart])
 }
 
 model User {

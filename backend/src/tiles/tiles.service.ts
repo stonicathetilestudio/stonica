@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestContextService } from '../request-context/request-context.service';
 import { CreateTileDto } from './dto/create-tile.dto';
@@ -14,10 +15,6 @@ export class TilesService {
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
   ) {}
-
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
 
   async createTile(dto: CreateTileDto) {
     const companyId = this.getCompanyIdOrThrow();
@@ -59,7 +56,52 @@ export class TilesService {
 
   async getTile(tileId: string) {
     const companyId = this.getCompanyIdOrThrow();
-    const tile = await this.prismaAny().tile.findUnique({
+
+    type TileRow = Prisma.TileGetPayload<{
+      select: {
+        id: true;
+        name: true;
+        type: true;
+        brand: true;
+        collection: true;
+        finish: true;
+        sizes: {
+          orderBy: { id: 'desc' };
+          select: {
+            id: true;
+            width: true;
+            height: true;
+            coverage: true;
+            unitsPerBox: true;
+            coveragePerBox: true;
+            minOrderBoxes: true;
+            stock: { select: { availableUnits: true } };
+            prices: {
+              orderBy: { createdAt: 'desc' };
+              take: 1;
+              select: {
+                id: true;
+                pricePerUnit: true;
+                pricingUnit: true;
+                createdAt: true;
+              };
+            };
+            batches: {
+              orderBy: { createdAt: 'desc' };
+              select: {
+                id: true;
+                batchCode: true;
+                shadeCode: true;
+                createdAt: true;
+                stock: { select: { availableUnits: true } };
+              };
+            };
+          };
+        };
+      };
+    }>;
+
+    const tile: TileRow | null = await this.prisma.tile.findUnique({
       where: { companyId_id: { companyId, id: tileId } },
       select: {
         id: true,
@@ -113,7 +155,32 @@ export class TilesService {
 
   async listSizes(tileId: string) {
     const companyId = this.getCompanyIdOrThrow();
-    return this.prismaAny().tileSize.findMany({
+
+    type TileSizeRow = Prisma.TileSizeGetPayload<{
+      select: {
+        id: true;
+        tileId: true;
+        width: true;
+        height: true;
+        coverage: true;
+        unitsPerBox: true;
+        coveragePerBox: true;
+        minOrderBoxes: true;
+        stock: { select: { availableUnits: true } };
+        prices: {
+          orderBy: { createdAt: 'desc' };
+          take: 1;
+          select: {
+            id: true;
+            pricePerUnit: true;
+            pricingUnit: true;
+            createdAt: true;
+          };
+        };
+      };
+    }>;
+
+    const sizes: TileSizeRow[] = await this.prisma.tileSize.findMany({
       where: { companyId, tileId },
       orderBy: { id: 'desc' },
       select: {
@@ -138,6 +205,8 @@ export class TilesService {
         },
       },
     });
+
+    return sizes;
   }
 
   async addSize(tileId: string, dto: CreateTileSizeDto) {
@@ -213,7 +282,7 @@ export class TilesService {
   async createBatch(tileSizeId: string, dto: CreateTileBatchDto) {
     const companyId = this.getCompanyIdOrThrow();
     try {
-      return await this.prismaAny().tileBatch.create({
+      return await this.prisma.tileBatch.create({
         data: {
           companyId,
           tileSizeId,
@@ -236,7 +305,7 @@ export class TilesService {
   async setBatchStock(tileBatchId: string, dto: SetBatchStockDto) {
     const companyId = this.getCompanyIdOrThrow();
     try {
-      return await this.prismaAny().tileBatchStock.upsert({
+      return await this.prisma.tileBatchStock.upsert({
         where: {
           companyId_tileBatchId: {
             companyId,
@@ -258,9 +327,9 @@ export class TilesService {
     }
   }
 
-  async listBatchesForTileSize(tileSizeId: string) {
+  listBatchesForTileSize(tileSizeId: string) {
     const companyId = this.getCompanyIdOrThrow();
-    return this.prismaAny().tileBatch.findMany({
+    return this.prisma.tileBatch.findMany({
       where: { companyId, tileSizeId },
       orderBy: { createdAt: 'desc' },
       select: {

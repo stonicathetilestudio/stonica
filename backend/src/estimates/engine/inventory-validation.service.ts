@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   InventorySnapshotItem,
@@ -62,8 +63,18 @@ export class InventoryValidationService {
     });
 
     const now = new Date();
-    const activeReservations = await (this.prisma as unknown as any).inventoryReservation.findMany(
-      {
+
+    type ActiveReservation = Prisma.InventoryReservationGetPayload<{
+      select: {
+        id: true;
+        items: {
+          select: { tileSizeId: true; tileBatchId: true; units: true };
+        };
+      };
+    }>;
+
+    const activeReservations: ActiveReservation[] =
+      await this.prisma.inventoryReservation.findMany({
         where: {
           companyId: params.companyId,
           status: 'ACTIVE',
@@ -75,8 +86,7 @@ export class InventoryValidationService {
             select: { tileSizeId: true, tileBatchId: true, units: true },
           },
         },
-      },
-    );
+      });
 
     const reservedUnitsByTileSizeId = new Map<string, number>();
     const reservedUnitsByTileBatchId = new Map<string, number>();
@@ -89,7 +99,8 @@ export class InventoryValidationService {
         if (item.tileBatchId) {
           reservedUnitsByTileBatchId.set(
             item.tileBatchId,
-            (reservedUnitsByTileBatchId.get(item.tileBatchId) ?? 0) + item.units,
+            (reservedUnitsByTileBatchId.get(item.tileBatchId) ?? 0) +
+              item.units,
           );
         }
       }
@@ -190,7 +201,37 @@ export class InventoryValidationService {
     }
 
     if (uniqueTileBatchIds.length > 0) {
-      const batches = await (this.prisma as unknown as any).tileBatch.findMany({
+      type Batch = Prisma.TileBatchGetPayload<{
+        select: {
+          id: true;
+          tileSizeId: true;
+          batchCode: true;
+          shadeCode: true;
+          tileSize: {
+            select: {
+              id: true;
+              tileId: true;
+              tile: { select: { type: true } };
+              unitsPerBox: true;
+              coveragePerBox: true;
+              minOrderBoxes: true;
+              prices: {
+                orderBy: { createdAt: 'desc' };
+                take: 1;
+                select: {
+                  id: true;
+                  pricePerUnit: true;
+                  createdAt: true;
+                  pricingUnit: true;
+                };
+              };
+            };
+          };
+          stock: { select: { availableUnits: true } };
+        };
+      }>;
+
+      const batches: Batch[] = await this.prisma.tileBatch.findMany({
         where: { companyId: params.companyId, id: { in: uniqueTileBatchIds } },
         select: {
           id: true,
@@ -221,7 +262,7 @@ export class InventoryValidationService {
         },
       });
 
-      const foundBatchIds = new Set(batches.map((b: any) => b.id));
+      const foundBatchIds = new Set(batches.map((b) => b.id));
       for (const id of uniqueTileBatchIds) {
         if (!foundBatchIds.has(id)) {
           issues.push({

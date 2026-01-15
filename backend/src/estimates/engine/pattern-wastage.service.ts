@@ -57,7 +57,11 @@ export class PatternWastageService {
 
       rules.push({
         ruleId: 'PATTERN_FACTOR',
-        input: { pattern: effectivePattern, surfaceId: pt.surfaceId, tileSizeId: pt.tileSizeId },
+        input: {
+          pattern: effectivePattern,
+          surfaceId: pt.surfaceId,
+          tileSizeId: pt.tileSizeId,
+        },
         output: { patternFactor },
       });
 

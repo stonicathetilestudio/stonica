@@ -20,10 +20,6 @@ export class PermissionsGuard implements CanActivate {
     private readonly requestContext: RequestContextService,
   ) {}
 
-  private prismaAny(): any {
-    return this.prisma as unknown as any;
-  }
-
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const required = this.reflector.getAllAndOverride<Permission[]>(
       PERMISSIONS_KEY,
@@ -52,12 +48,12 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Missing request context');
     }
 
-    const rows = await this.prismaAny().userPermission.findMany({
+    const rows = await this.prisma.userPermission.findMany({
       where: { companyId: ctx.companyId, userId: ctx.userId },
       select: { permission: true },
     });
 
-    const granted = new Set<string>(rows.map((r: any) => r.permission));
+    const granted = new Set<string>(rows.map((r) => r.permission));
 
     for (const perm of required) {
       if (!granted.has(perm)) {

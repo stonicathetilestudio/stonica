@@ -1,6 +1,11 @@
 import { IsIn, IsNumber, IsOptional, Min } from 'class-validator';
 
-export const SURFACE_OPENING_TYPES = ['WINDOW', 'DOOR', 'CUTOUT', 'OTHER'] as const;
+export const SURFACE_OPENING_TYPES = [
+  'WINDOW',
+  'DOOR',
+  'CUTOUT',
+  'OTHER',
+] as const;
 export type SurfaceOpeningType = (typeof SURFACE_OPENING_TYPES)[number];
 
 export class CreateSurfaceOpeningDto {

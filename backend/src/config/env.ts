@@ -4,6 +4,7 @@ export const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
+  SUPERADMIN_API_KEY: z.string().min(16).optional(),
   PORT: z
     .string()
     .default('3000')
