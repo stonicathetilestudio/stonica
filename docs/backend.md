@@ -12,13 +12,13 @@ Complete endpoint reference (routes, auth, permissions, DTO shapes): `backend-ap
 
 ```mermaid
 flowchart TD
-  A[HTTP request] --> B[RequestContextMiddleware\nAsyncLocalStorage init]
-  B --> C[JwtAuthGuard / JwtStrategy\n- validate access token\n- set RequestContext: companyId/userId/role/sessionId]
-  C --> D[CompanyScopeGuard\n- user active\n- session valid\n- company ACTIVE\n- context matches token]
-  D --> E[PermissionsGuard (global)\n- role rules\n- UserPermission rows]
-  E --> F[SaasLimitsGuard (global)\n- plan/usage checks]
+  A["HTTP request"] --> B["RequestContextMiddleware<br/>AsyncLocalStorage init"]
+  B --> C["JwtAuthGuard / JwtStrategy<br/>validate access token<br/>set RequestContext: companyId/userId/role/sessionId"]
+  C --> D["CompanyScopeGuard<br/>user active<br/>session valid<br/>company ACTIVE<br/>context matches token"]
+  D --> E["PermissionsGuard (global)<br/>role rules<br/>UserPermission rows"]
+  E --> F["SaasLimitsGuard (global)<br/>plan/usage checks"]
   F --> G[Controller -> Service]
-  G --> H[PrismaService middleware\n- inject companyId on reads\n- enforce compound where keys\n- block cross-tenant queries\n- block engine/history writes]
+  G --> H["PrismaService middleware<br/>inject companyId on reads<br/>enforce compound where keys<br/>block cross-tenant queries<br/>block engine/history writes"]
   H --> I[(Postgres)]
 ```
 
@@ -26,10 +26,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  App[AppModule] --> Config[ConfigModule\n(validateEnv)]
-  App --> Security[SecurityModule\n(APP_GUARD: SaasLimitsGuard, PermissionsGuard)]
+  App["AppModule"] --> Config["ConfigModule<br/>(validateEnv)"]
+  App --> Security["SecurityModule<br/>(APP_GUARD: SaasLimitsGuard, PermissionsGuard)"]
   App --> Context[RequestContextModule]
-  App --> Prisma[PrismaModule\n(PrismaService)]
+  App --> Prisma["PrismaModule<br/>(PrismaService)"]
   App --> Auth[AuthModule]
   App --> Users[UsersModule]
   App --> Tiles[TilesModule]
